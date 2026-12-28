@@ -2,6 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
+import { feedContinuation, sampleVideos, subscriptionsPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -301,6 +302,64 @@ describe('reading view', { skip }, () => {
     await tab.waitForURL(/\/channel\/UC/)
     assert.equal(new URL(p.url()).pathname, '/')
     await Promise.all([p.waitForURL(/\/channel\/UC/), p.locator('.df-item-channel-link').first().click()])
+  })
+
+  async function pagedSubscriptions() {
+    const p = await h.context.newPage()
+    const videos = sampleVideos(61)
+    const first = videos.slice(0, 30).map((v) => ({
+      ...v, channel: videos[0].channel, channelId: videos[0].channelId, published: v.live ? '' : '2 hours ago',
+    }))
+    // Repeat a video, extend an existing group and add a new one before an existing one
+    // (Yesterday before Unknown, City Lines before Workshop Notes).
+    const later = videos.slice(31).map((v) => ({
+      ...v, channel: videos[1].channel, channelId: videos[1].channelId, published: '1 day ago',
+    }))
+    const more = feedContinuation([first[29], { ...first[0], id: videos[30].id }, ...later])
+    await p.route('**/feed/subscriptions', (r) => r.fulfill({
+      contentType: 'text/html', body: subscriptionsPage(first, 'page-two'),
+    }))
+    await p.route('**/youtubei/**', (r) => r.fulfill({ json: more }))
+    await p.goto('https://www.youtube.com/feed/subscriptions')
+    const rows = p.locator('#df-feed .df-item-row:not(.df-skeleton)')
+    await rows.nth(29).waitFor()
+    return { p, rows }
+  }
+
+  for (const filter of ['All', 'By creator']) {
+    test(`loading another subscriptions page keeps the focused link and updates groups (${filter})`, async () => {
+      const { p, rows } = await pagedSubscriptions()
+      if (filter !== 'All') await p.getByRole('button', { name: filter, exact: true }).click()
+      await rows.first().focus()
+      const focused = await rows.first().elementHandle()
+      const sheet = p.locator('.df-sheet')
+      const top = await sheet.evaluate((el) => { el.scrollTop = el.scrollHeight; return el.scrollTop })
+      await h.until(async () => (await rows.count()) === 61, { what: 'second subscriptions page' })
+      assert.ok(await focused.evaluate((el) => document.activeElement === el))
+      // A new creator inserted above the viewport must not drag us straight to the next page.
+      assert.equal(await sheet.evaluate((el) => el.scrollTop), top)
+      const names = await p.locator('.df-date-group-header > span:first-child').allTextContents()
+      const counts = await p.locator('.df-group-count').allTextContents()
+      if (filter === 'All') {
+        assert.deepEqual(names, ['Today', 'Yesterday', 'Unknown'])
+        assert.deepEqual(counts, ['30', '30', '1'])
+      } else {
+        assert.deepEqual(names, ['City Lines', 'Workshop Notes'])
+        assert.deepEqual(counts, ['30', '31'])
+        assert.deepEqual(await p.locator('.df-toolbar option').allTextContents(), ['Go to creator…', ...names])
+      }
+      await p.getByRole('button', { name: 'Yesterday', exact: true }).click()
+      assert.equal(await rows.count(), 30)
+    })
+  }
+
+  test('a later subscriptions page fills an initially empty date filter', async () => {
+    const { p, rows } = await pagedSubscriptions()
+    await p.getByRole('button', { name: 'Yesterday', exact: true }).click()
+    await h.until(async () => (await rows.count()) === 30, { what: 'the next day of subscriptions' })
+    assert.equal(await p.locator('#df-feed .df-empty').count(), 0)
+    await p.getByRole('button', { name: 'All', exact: true }).click()
+    assert.equal(await rows.count(), 61)
   })
 
   test('history groups by day, counts each day, and bundles Shorts without numbering them', async () => {

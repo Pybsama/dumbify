@@ -1167,6 +1167,12 @@ video.df-wall {
   counter-reset: df-item;
 }
 
+/* Inserting an earlier creator above the viewport must not pull the scrollbar
+   back to the bottom and trigger another page of subscriptions. */
+#dumbify-root[data-route="subscriptions"] .df-item-list {
+  overflow-anchor: none;
+}
+
 /* Row numbers come from a counter rather than JS: an infinitely scrolled feed used to
    renumber the whole list once per page. Counters run in document order, so this also
    numbers straight through the date groups. */
