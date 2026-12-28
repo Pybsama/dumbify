@@ -65,7 +65,7 @@ const html = `<!DOCTYPE html>
   <nav class="nav wrap" aria-label="Main">
     <a class="brand" href="../" aria-label="Dumbify home">${mark}<span>dumbify</span></a>
     <div class="nav-end">
-      <a class="nav-text" href="https://github.com/edenreb/dumbify">GitHub</a>
+      <a class="nav-text" href="https://github.com/ednrb/dumbify">GitHub</a>
       <a class="pill pill-light pill-sm" href="../">Back to Dumbify</a>
     </div>
   </nav>
@@ -94,8 +94,8 @@ ${body.map((b) => '      ' + b).join('\n')}
   <nav aria-label="Footer">
     <a href="https://chromewebstore.google.com/detail/dumbify-customizable-text/lhnjjldhbllcdfdldeacdgalkkofhicf">Chrome Web Store</a>
     <a href="https://addons.mozilla.org/en-US/firefox/addon/dumbify/">Firefox Add-ons</a>
-    <a href="https://github.com/edenreb/dumbify">GitHub</a>
-    <a href="https://github.com/edenreb/dumbify/blob/main/PRIVACY.md">Policy source</a>
+    <a href="https://github.com/ednrb/dumbify">GitHub</a>
+    <a href="https://github.com/ednrb/dumbify/blob/main/PRIVACY.md">Policy source</a>
   </nav>
 </footer>
 <script src="../site/trail.js" type="module"></script>
