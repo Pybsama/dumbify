@@ -903,13 +903,15 @@ function buildCommentsSection(): HTMLElement {
   return section
 }
 
-function toggleComments() {
+// `scroll` only for a press of the button: comments that open by themselves must not push
+// the video off the screen.
+function toggleComments(scroll = false) {
   commentsOpen = !commentsOpen
   if (commentsOpen) {
     if (!commentsSection) {
       commentsSection = buildCommentsSection()
       watchSide!.appendChild(commentsSection)
-      if (!sideBySide()) commentsSection.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      if (scroll && !sideBySide()) commentsSection.scrollIntoView({ block: 'start', behavior: 'smooth' })
       refreshCommentsFromData()
     }
   } else if (commentsSection) {
@@ -1166,7 +1168,7 @@ function buildWatchPage(nav: NavigationState) {
 
   const commentsBtn = h('button', { class: 'df-btn df-watch-action df-comments-btn', type: 'button', 'aria-expanded': 'false' })
   commentsBtnEl = commentsBtn
-  commentsBtn.onclick = () => toggleComments()
+  commentsBtn.onclick = () => toggleComments(true)
   actions.appendChild(commentsBtn)
   updateCommentsToggle()
 

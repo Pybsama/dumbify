@@ -432,6 +432,20 @@ describe('reading view', { skip }, () => {
     await p.waitForSelector('.df-watch-side .df-comments')
   })
 
+  test('watch page: comments that open by themselves leave the video in view (#92)', async () => {
+    await h.setSettings({ ...V2, autoComments: true, autoDescription: true })
+    const p = await h.youtube('/', { waitFor: null })
+    await p.setViewportSize({ width: 1000, height: 480 })
+    await p.goto('https://www.youtube.com/watch?v=vid00000000')
+    await p.waitForSelector('.df-comments')
+    const scrolled = () => p.evaluate(() => document.querySelector('.df-sheet').scrollTop)
+    await p.waitForTimeout(800)
+    assert.equal(await scrolled(), 0)
+    await p.click('.df-comments-btn')
+    await p.click('.df-comments-btn')
+    await h.until(async () => (await scrolled()) > 0, { what: 'the button to scroll to the comments', timeout: 3000 })
+  })
+
   test('watch page: the description opens automatically when asked', async () => {
     await h.setSettings({ ...V2, autoDescription: true })
     const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-watch-title' })
