@@ -145,6 +145,7 @@ export function vidFromRenderer(r: any): Video | null {
   const overlayDur = r.thumbnailOverlays?.find(
     (o: any) => o?.thumbnailOverlayTimeStatusRenderer?.text
   )?.thumbnailOverlayTimeStatusRenderer?.text?.simpleText
+  const startTime = Number(r.upcomingEventData?.startTime)
   return {
     id: r.videoId,
     title: r.title?.runs?.[0]?.text ?? '',
@@ -153,9 +154,12 @@ export function vidFromRenderer(r: any): Video | null {
       ?? r.shortBylineText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId ?? '',
     url: `/watch?v=${r.videoId}`,
     views: r.viewCountText?.simpleText ?? r.viewCountText?.runs?.map((x: any) => x.text).join('') ?? '',
-    published: r.publishedTimeText?.simpleText ?? '',
+    published: startTime
+      ? `Scheduled for ${new Date(startTime * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+      : r.publishedTimeText?.simpleText ?? '',
     duration: r.lengthText?.simpleText ?? overlayDur ?? '',
     live: !!r.badges?.some((b: any) => b?.metadataBadgeRenderer?.style === 'BADGE_STYLE_TYPE_LIVE_NOW'),
+    upcoming: !!startTime,
   }
 }
 
@@ -494,6 +498,8 @@ function lockupUrl(lockup: any): string {
 
 const VIEWS_TEXT = /^(no|[\d.,]+\s*[kmb]?\+?)\s*(views?|watching)$/i
 const DATE_TEXT = /\d.*\bago$|^(premiered|streamed)\b.*\d|\d{1,2}, \d{4}$/i
+// "Scheduled for 12/29/26, 3:00 AM": in any language, only a start time has a clock in it.
+const START_TEXT = /\d\D{1,3}\d{1,2}:\d{2}/
 
 export function vidFromLockup(lockup: any): Video | null {
   if (!lockup?.contentId || !lockup?.metadata?.lockupMetadataViewModel) return null
@@ -522,7 +528,9 @@ export function vidFromLockup(lockup: any): Video | null {
 
   // Counts and dates carry an accessibilityLabel, and a view count an icon in place of the
   // word "views". The older shape has neither, so there the text itself has to match.
-  for (const part of rows.flatMap((row: any) => row?.metadataParts ?? [])) {
+  const parts = rows.flatMap((row: any) => row?.metadataParts ?? [])
+  const upcoming = !live && parts.some((part: any) => !part?.accessibilityLabel && START_TEXT.test(extractText(part?.text)))
+  for (const part of parts) {
     const t = extractText(part?.text)
     const bits = t.split('•').map((s) => s.trim()).filter(Boolean)
     const labelled = !!(part?.accessibilityLabel || part?.leadingIcon)
@@ -532,8 +540,8 @@ export function vidFromLockup(lockup: any): Video | null {
       continue
     }
     for (const bit of bits) {
-      if (DATE_TEXT.test(bit)) published ||= bit
-      else if (live || VIEWS_TEXT.test(bit)) views ||= bit
+      if (DATE_TEXT.test(bit) || (upcoming && START_TEXT.test(bit))) published ||= bit
+      else if (live || upcoming || VIEWS_TEXT.test(bit)) views ||= bit
       else if (part.leadingIcon) views ||= counted(bit, 'view')
       else if (labelled) published ||= bit
     }
@@ -551,6 +559,7 @@ export function vidFromLockup(lockup: any): Video | null {
     published,
     duration,
     live,
+    upcoming,
   }
 }
 

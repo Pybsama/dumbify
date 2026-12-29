@@ -64,6 +64,7 @@ function videoRenderer(v) {
     viewCountText: { simpleText: v.views },
   }
   if (v.published) r.publishedTimeText = { simpleText: v.published }
+  if (v.startTime) r.upcomingEventData = { startTime: String(v.startTime) }
   if (v.duration) r.lengthText = { simpleText: v.duration }
   if (v.live) r.badges = [{ metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_LIVE_NOW', label: 'LIVE' } }]
   return r

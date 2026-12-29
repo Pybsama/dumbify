@@ -22,14 +22,18 @@ function daysAgo(text: string): number | null {
   return Number.isNaN(time) ? null : Math.max(0, Math.round((Date.now() - time) / 86400000))
 }
 
-function dateBucket(published: string): string {
-  const days = daysAgo(published)
+const daysOld = (v: Video) => v.live || v.upcoming ? 0 : daysAgo(v.published)
+
+function dateBucket(v: Video): string {
+  if (v.live) return 'Live now'
+  if (v.upcoming) return 'Scheduled'
+  const days = daysOld(v)
   if (days === null) return 'Unknown'
   if (days <= 0) return 'Today'
   if (days === 1) return 'Yesterday'
   if (days <= 7) return 'Past week'
   if (days <= 30) return 'Past month'
-  return published.match(/(\w+)\s+\d{1,2},\s*\d{4}/)?.[1] ?? 'Older'
+  return v.published.match(/(\w+)\s+\d{1,2},\s*\d{4}/)?.[1] ?? 'Older'
 }
 
 function groupBy(videos: Video[], key: (v: Video) => string): Map<string, Video[]> {
@@ -44,7 +48,7 @@ function groupBy(videos: Video[], key: (v: Video) => string): Map<string, Video[
 
 // Named buckets first, then the months newest-first, then what has no usable date.
 function dateRank(label: string): number {
-  return ({ Today: 0, Yesterday: 1, 'Past week': 2, 'Past month': 3, Older: 5, Unknown: 6 })[label] ?? 4
+  return ({ 'Live now': 0, Scheduled: 1, Today: 2, Yesterday: 3, 'Past week': 4, 'Past month': 5, Older: 7, Unknown: 8 })[label] ?? 6
 }
 
 function greeting(now = new Date()): string {
@@ -526,14 +530,14 @@ export const homeFeedFeature: Feature = {
     function appendSubscriptions(videos: Video[]) {
       updateCreatorSelect(videos)
       const oldest = hasDates ? DATE_FILTERS[subscriptionsFilter] : Infinity
-      const shown = videos.filter((v) => (daysAgo(v.published) ?? Infinity) <= oldest)
+      const shown = videos.filter((v) => (daysOld(v) ?? Infinity) <= oldest)
       emptyPages = shown.length ? 0 : emptyPages + 1
-      const page = groupBy(shown, (v) => byCreator ? v.channel || 'Unknown' : hasDates ? dateBucket(v.published) : '')
+      const page = groupBy(shown, (v) => byCreator ? v.channel || 'Unknown' : hasDates ? dateBucket(v) : '')
       const before = subscriptionGroups.size
       for (const [label, items] of page) {
         let bucket = subscriptionGroups.get(label)
         if (!bucket) {
-          const age = byCreator ? 0 : Math.min(...items.map((v) => daysAgo(v.published) ?? 0))
+          const age = byCreator ? 0 : Math.min(...items.map((v) => daysOld(v) ?? 0))
           bucket = { ...dateGroup(label), size: 0, age }
           subscriptionGroups.set(label, bucket)
         }
@@ -545,7 +549,7 @@ export const homeFeedFeature: Feature = {
         const when = subscriptionsFilter.toLowerCase()
         list.appendChild(emptyState('clock', `Nothing ${when.startsWith('since') ? '' : 'from '}${when}`, 'Try a wider range.'))
       } else if (subscriptionGroups.size !== before) {
-        // Creators can arrive out of order, and a live video's Unknown group belongs last.
+        // Creators can arrive out of order, and a page can start a group that belongs above the others.
         const ordered = [...subscriptionGroups].sort(([a, x], [b, y]) =>
           byCreator ? a.localeCompare(b) : dateRank(a) - dateRank(b) || x.age - y.age)
         ordered.forEach(([, { group }], i) => {

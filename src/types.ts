@@ -8,6 +8,8 @@ export interface Video {
   published: string
   duration: string
   live: boolean
+  /** Scheduled, and not started yet. */
+  upcoming?: boolean
   short?: boolean
   watchedOn?: string
   description?: string

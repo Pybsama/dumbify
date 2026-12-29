@@ -311,7 +311,7 @@ describe('reading view', { skip }, () => {
       ...v, channel: videos[0].channel, channelId: videos[0].channelId, published: v.live ? '' : '2 hours ago',
     }))
     // Repeat a video, extend an existing group and add a new one before an existing one
-    // (Yesterday before Unknown, City Lines before Workshop Notes).
+    // (Yesterday after Today, City Lines before Workshop Notes).
     const later = videos.slice(31).map((v) => ({
       ...v, channel: videos[1].channel, channelId: videos[1].channelId, published: '1 day ago',
     }))
@@ -341,8 +341,8 @@ describe('reading view', { skip }, () => {
       const names = await p.locator('.df-date-group-header > span:first-child').allTextContents()
       const counts = await p.locator('.df-group-count').allTextContents()
       if (filter === 'All') {
-        assert.deepEqual(names, ['Today', 'Yesterday', 'Unknown'])
-        assert.deepEqual(counts, ['30', '30', '1'])
+        assert.deepEqual(names, ['Live now', 'Today', 'Yesterday'])
+        assert.deepEqual(counts, ['1', '30', '30'])
       } else {
         assert.deepEqual(names, ['City Lines', 'Workshop Notes'])
         assert.deepEqual(counts, ['30', '31'])
@@ -350,8 +350,8 @@ describe('reading view', { skip }, () => {
       }
       // The range keeps the grouping, and includes today.
       await p.getByRole('button', { name: 'Since yesterday', exact: true }).click()
-      assert.equal(await rows.count(), 60)
-      assert.equal(await p.locator('.df-date-group-header').first().locator('span').first().textContent(), filter === 'All' ? 'Today' : 'City Lines')
+      assert.equal(await rows.count(), 61)
+      assert.equal(await p.locator('.df-date-group-header').first().locator('span').first().textContent(), filter === 'All' ? 'Live now' : 'City Lines')
     })
   }
 
@@ -367,7 +367,7 @@ describe('reading view', { skip }, () => {
     const { p, rows } = await pagedSubscriptions()
     await p.getByRole('button', { name: 'Today', exact: true }).click()
     await p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
-    await h.until(async () => (await p.locator('.df-item-row').count()) === 30, { what: 'the rest of today' })
+    await h.until(async () => (await p.locator('.df-item-row').count()) === 31, { what: 'the rest of today' })
     await p.getByRole('button', { name: 'All', exact: true }).click()
     assert.equal(await rows.count(), 61)
   })
@@ -394,6 +394,17 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('.df-item-row').count(), 5)
     assert.equal(await p.locator('.df-date-group-header').count(), 0)
     assert.equal(await p.getByRole('button', { name: 'Today', exact: true }).isVisible(), false)
+  })
+
+  test('subscriptions: live and scheduled streams come first, and count as today', async () => {
+    const videos = published(['2h ago', '1d ago', '', ''])
+    videos[2].live = true
+    videos[3].startTime = Date.UTC(2027, 0, 5, 15) / 1000
+    const p = await subscriptions(videos)
+    assert.deepEqual(await groupNames(p), ['Live now', 'Scheduled', 'Today', 'Yesterday'])
+    assert.match(await p.locator('.df-date-group').nth(1).locator('.df-item-date').textContent(), /^Scheduled for Jan \d, .*\d:\d\d/)
+    await p.getByRole('button', { name: 'Today', exact: true }).click()
+    assert.deepEqual(await groupNames(p), ['Live now', 'Scheduled', 'Today'])
   })
 
   test('subscriptions: a filter that finds nothing more stops loading', async () => {
