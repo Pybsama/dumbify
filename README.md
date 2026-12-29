@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="store/promo-marquee-1400x560.png" alt="Dumbify: YouTube, without the noise. A calm, text-first YouTube home feed." width="100%">
+  <img src="store/promo-marquee-1400x560.png" alt="Dumbify: make YouTube whatever you want. Completely private, completely free. Beside it, the text-only home feed." width="100%">
 </p>
 
 <p align="center">
