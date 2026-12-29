@@ -92,6 +92,29 @@ html.df-failed #dumbify-root {
   color: inherit;
 }
 
+/* Other people's words run in their own direction: dir="auto", for every place at once. */
+.df-page-title,
+.df-crumbs-label,
+.df-item-title,
+.df-item-channel,
+.df-date-group-header > span:first-child,
+.df-channel-card-name,
+.df-channel-card-desc,
+.df-channel-desc,
+.df-channel-about-desc,
+.df-watch-title,
+.df-watch-channel-name,
+.df-summary-hint,
+.df-watch-description-text,
+.df-playlist-header > span,
+.df-playlist-item-title,
+.df-playlist-item-channel,
+.df-save-row-name,
+.df-comment-author,
+.df-comment-text {
+  unicode-bidi: plaintext;
+}
+
 #dumbify-root ::selection {
   background: var(--df-selection);
 }

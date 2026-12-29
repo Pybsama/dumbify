@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { feedContinuation, sampleVideos, subscriptionsPage } from './fixtures.mjs'
+import { feedContinuation, homePage, sampleVideos, subscriptionsPage, watchPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -314,6 +314,23 @@ describe('reading view', { skip }, () => {
     })
     assert.equal(await style('.df-save-row:not(.df-save-row--on) .df-icon', 'visibility'), 'hidden')
     assert.equal(await style('.df-save-row--on .df-icon', 'visibility'), 'visible')
+  })
+
+  test('on a right-to-left YouTube the menu stays on screen and rows keep their order', async () => {
+    const p = await h.context.newPage()
+    const videos = sampleVideos(3)
+    videos[0].title = 'كيف تصنع الخبز 101'
+    await p.route('https://www.youtube.com/', (r) => r.fulfill({
+      contentType: 'text/html', body: homePage(videos).replace('<html>', '<html dir="rtl" lang="ar">'),
+    }))
+    await p.goto('https://www.youtube.com/')
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+    await p.click('.df-topbar [aria-label="View options"]')
+    const menu = await p.locator('.df-menu').boundingBox()
+    assert.ok(menu.x >= 0 && menu.x + menu.width <= 1280, `menu at ${menu.x}`)
+    const x = (sel) => p.locator(sel).first().evaluate((el) => el.getBoundingClientRect().x)
+    assert.ok(await x('.df-item-views') < await x('.df-item-date'))
+    assert.equal(await p.locator('.df-item-title').first().evaluate((el) => getComputedStyle(el).unicodeBidi), 'plaintext')
   })
 
   test('view menu: quick clicks on the size stepper are each a step', async () => {

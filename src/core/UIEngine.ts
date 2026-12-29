@@ -115,7 +115,8 @@ export function mountUI() {
   document.body.style.overflow = 'hidden'
   document.body.style.overscrollBehaviorY = 'none'
 
-  root = h('div', { id: 'dumbify-root' })
+  // Our words are English, whatever language and direction YouTube's page is in.
+  root = h('div', { id: 'dumbify-root', dir: 'ltr', lang: 'en' })
   // Inline and !important: the stylesheet hides <body> with !important, and nothing
   // YouTube ships may pull the reading view out of its place over the page.
   root.style.setProperty('position', 'fixed', 'important')
