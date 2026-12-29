@@ -12,7 +12,7 @@ import { replaceWarning, uploadsToReplace } from '../core/wallpaper'
 import type { SettingsStore } from '../ui/store'
 import { h } from '../ui/dom'
 import { icon } from '../ui/icons'
-import { cardGroup, checkboxChips, colorChoice, accentPicker, radios, row, segmented, slider, toggle } from '../ui/controls'
+import { cardGroup, checkboxChips, colorChoice, accentPicker, radios, row, segmented, showWhen, slider, toggle } from '../ui/controls'
 import { MAC, shortcutLabel } from '../ui/routes'
 import { RATE_URL } from '../ui/rate'
 import { confirmDialog, groupTitle, section, toast } from './feedback'
@@ -56,7 +56,7 @@ function schemeNote(store: SettingsStore, scheme: 'light' | 'dark'): HTMLElement
     const active = resolveScheme(s, systemPrefersDark()) === scheme
     note.textContent = s.mode === 'auto'
       ? (scheme === 'dark' ? '· when your system is dark' : '· when your system is light')
-      : active ? '· in use' : ''
+      : active ? '· in use' : `· shows when you switch to ${scheme}`
   })
   return note
 }
@@ -286,9 +286,9 @@ export function layoutSection(store: SettingsStore): HTMLElement {
       get: (s) => s.sidebar,
       set: (v) => ({ sidebar: v }),
     })),
-    row('Row numbers', 'Number the videos in each list.', toggle(store, {
+    showWhen(row('Row numbers', 'Number the videos in each list.', toggle(store, {
       label: 'Row numbers', get: (s) => s.showNumbers, set: (v) => ({ showNumbers: v }),
-    })),
+    })), store, (s) => s.layout !== 'cards'),
     row('Show in feeds', 'Details listed with each video.', checkboxChips(store, {
       label: 'Show in feeds',
       items: [

@@ -430,10 +430,11 @@ export function wallpaperSection(store: SettingsStore): HTMLElement {
     get: (s) => s.wallpaperFit,
     set: (v) => ({ wallpaperFit: v }),
   })
-  const fitRow = row('Fit', 'Click the preview to choose what stays in view.', fitSeg)
+  const fitRow = row('Fit', 'Click the picture at the top of this section to choose what stays in view.', fitSeg)
   showWhen(fitRow, store, (s) => s.wallpaper.source === 'upload')
-  // Tiling needs an image: a video can't repeat.
+  // Tiling needs an image: a video can't repeat. And a tiled image has no part to keep in view.
   store.subscribe((s) => {
+    fitRow.querySelector<HTMLElement>('.row-desc')!.hidden = s.wallpaperFit === 'tile'
     const tile = fitSeg.querySelector<HTMLInputElement>('input[value="tile"]')
     if (tile) tile.disabled = s.wallpaper.kind === 'video'
   })

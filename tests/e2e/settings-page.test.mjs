@@ -376,6 +376,33 @@ describe('settings page', { skip }, () => {
     assert.equal(await fade.isVisible(), true)
     await o.locator('#wallpaper .seg-opt', { hasText: 'Page cover' }).click()
     await fade.waitFor({ state: 'hidden' })
+
+    const numbers = o.locator('#layout .row', { hasText: 'Row numbers' })
+    assert.equal(await numbers.isVisible(), true)
+    await o.locator('.layout-cards .pick-card', { hasText: 'Cards' }).click()
+    await numbers.waitFor({ state: 'hidden' })
+
+    const note = (title) => o.locator('#appearance .group-title', { hasText: title }).locator('.group-note')
+    assert.equal(await note('Light theme').textContent(), '· in use')
+    assert.equal(await note('Dark theme').textContent(), '· shows when you switch to dark')
+  })
+
+  test('the preview’s watch page follows Open the description and Open comments', async () => {
+    const o = await h.options('#watch')
+    const frame = o.frameLocator('.preview-viewport iframe')
+    const about = frame.locator('.df-watch-description-text')
+    const comments = frame.locator('.df-comments')
+    await frame.locator('.df-watch-title').waitFor()
+    assert.equal(await about.isVisible(), false)
+    assert.equal(await comments.isVisible(), false)
+    await o.locator('[role="switch"][aria-label="Open the description automatically"]').click()
+    await about.waitFor()
+    await o.locator('[role="switch"][aria-label="Open comments automatically"]').click()
+    await comments.waitFor()
+    await o.locator('[role="switch"][aria-label="Open comments automatically"]').click()
+    await comments.waitFor({ state: 'hidden' })
+    await o.locator('#watch .pick-card', { hasText: 'Split' }).click()
+    await comments.waitFor()
   })
 
   /** Six uploads, up-1 the oldest. */
