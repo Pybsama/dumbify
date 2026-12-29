@@ -312,6 +312,21 @@ test('vidFromLockup: live comes from the thumbnail badge', () => {
   assert.deepEqual([v.live, v.channel, v.views, v.published], [true, '', '52 watching', ''])
 })
 
+// Seen live, signed out, on 29 Dec 2026. Only the start time is the same in every language.
+test('vidFromLockup: a scheduled stream has a start time, and people waiting are not views', () => {
+  const v = lockup([[views('82 waiting', '82 waiting'), { text: { content: 'Scheduled for 12/29/26, 3:00\u202fAM' } }]])
+  assert.deepEqual([v.upcoming, v.views, v.published], [true, '82 waiting', 'Scheduled for 12/29/26, 3:00\u202fAM'])
+  const german = lockup([[views('74 warten', '74 warten'), { text: { content: 'Geplant für: 29.12.26, 03:00' } }]])
+  assert.deepEqual([german.upcoming, german.views, german.published], [true, '74 warten', 'Geplant für: 29.12.26, 03:00'])
+})
+
+test('how much was watched comes from the bar on the thumbnail', () => {
+  const bar = { progressBar: { thumbnailOverlayProgressBarViewModel: { startPercent: 40 } } }
+  assert.equal(lockup([], [{ thumbnailBottomOverlayViewModel: bar }]).progress, 40)
+  const overlay = { thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: 100 } }
+  assert.equal(vidFromRenderer({ videoId: 'x', thumbnailOverlays: [overlay] })?.progress, 100)
+})
+
 // ---- reel shelves: every item flagged short, so /history can bundle them ----
 
 test('collectItemVideos: reel shelf items are flagged as shorts', () => {

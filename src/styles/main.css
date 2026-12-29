@@ -997,6 +997,17 @@ video.df-wall {
   animation: df-rise 180ms ease;
 }
 
+.df-toast-action {
+  margin-left: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 @keyframes df-pop {
   from { opacity: 0; transform: translateY(-4px) scale(0.98); }
   to { opacity: 1; transform: none; }
@@ -1146,11 +1157,15 @@ video.df-wall {
 
 /* ---- Filters and tabs ---- */
 
-.df-toolbar {
+.df-toolbar,
+.df-toolbar-dates {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.df-toolbar {
   padding: 0 0 18px;
   font-family: var(--df-font-ui);
   font-size: var(--df-ui-size);
@@ -1176,11 +1191,16 @@ video.df-wall {
   color: var(--df-text);
 }
 
-.df-chip.df-active {
+.df-chip[aria-pressed="true"] {
   border-color: transparent;
   background: var(--df-accent-soft);
   color: var(--df-accent-text);
   font-weight: 500;
+}
+
+/* It groups rather than filters, so it stands apart. */
+.df-toolbar > .df-chip {
+  margin-left: auto;
 }
 
 .df-select {
@@ -1261,7 +1281,13 @@ video.df-wall {
   transition: background-color 120ms;
 }
 
-.df-item-row + .df-item-row::before {
+.df-item,
+.df-group-rows {
+  display: contents;
+}
+
+.df-item-row + .df-item-row::before,
+.df-item:has(> .df-item-row) + .df-item > .df-item-row::before {
   content: '';
   position: absolute;
   top: 0;
@@ -1276,7 +1302,8 @@ video.df-wall {
 }
 
 .df-item-row:hover::before,
-.df-item-row:hover + .df-item-row::before {
+.df-item-row:hover + .df-item-row::before,
+.df-item:hover + .df-item > .df-item-row::before {
   opacity: 0;
 }
 
@@ -1322,7 +1349,10 @@ video.df-wall {
    re-flows every row already on the page with no re-render. */
 #dumbify-root:not([data-hide~="channel"]) .df-item-channel ~ .df-item-views::before,
 #dumbify-root:not([data-hide~="channel"]) .df-item-channel ~ .df-item-date::before,
-#dumbify-root:not([data-hide~="views"]) .df-item-views ~ .df-item-date::before {
+#dumbify-root:not([data-hide~="views"]) .df-item-views ~ .df-item-date::before,
+#dumbify-root:not([data-hide~="channel"]) .df-item-channel ~ .df-item-progress::before,
+#dumbify-root:not([data-hide~="views"]) .df-item-views ~ .df-item-progress::before,
+#dumbify-root:not([data-hide~="date"]) .df-item-date ~ .df-item-progress::before {
   content: '·';
   margin: 0 0.45em;
   color: var(--df-text-3);
@@ -1359,7 +1389,8 @@ video.df-wall {
 
   #dumbify-root:is([data-layout="list"], [data-layout="table"]):not([data-hide~="channel"]) .df-item-channel ~ .df-item-views::before,
   #dumbify-root:is([data-layout="list"], [data-layout="table"])[data-hide~="views"] .df-item-channel ~ .df-item-date::before,
-  #dumbify-root:is([data-layout="list"], [data-layout="table"]) .df-item-channel + .df-item-date::before {
+  #dumbify-root:is([data-layout="list"], [data-layout="table"]) .df-item-channel + .df-item-date::before,
+  #dumbify-root:is([data-layout="list"], [data-layout="table"])[data-hide~="views"][data-hide~="date"] .df-item-channel ~ .df-item-progress::before {
     content: none;
   }
 }
@@ -1486,6 +1517,7 @@ video.df-wall {
 }
 
 #dumbify-root[data-layout="cards"] .df-item-list > :not(.df-item-row),
+#dumbify-root[data-layout="cards"] .df-item > .df-channel-card,
 #dumbify-root[data-layout="cards"] .df-date-group > .df-date-group-header {
   grid-column: 1 / -1;
 }
@@ -1551,7 +1583,8 @@ video.df-wall {
 
 #dumbify-root[data-layout="cards"]:not([data-hide~="channel"]) .df-item-channel ~ .df-item-views::before,
 #dumbify-root[data-layout="cards"][data-hide~="views"] .df-item-channel ~ .df-item-date::before,
-#dumbify-root[data-layout="cards"] .df-item-channel + .df-item-date::before {
+#dumbify-root[data-layout="cards"] .df-item-channel + .df-item-date::before,
+#dumbify-root[data-layout="cards"][data-hide~="views"][data-hide~="date"] .df-item-channel ~ .df-item-progress::before {
   content: none;
 }
 
@@ -1649,8 +1682,11 @@ video.df-wall {
   #dumbify-root[data-layout="table"] .df-item-views { grid-column: 4; }
   #dumbify-root[data-layout="table"] .df-item-date { grid-column: 5; }
   #dumbify-root[data-layout="table"] .df-item-count { grid-column: 3 / 6; }
+  /* The table has no small line, so this goes under the title. */
+  #dumbify-root[data-layout="table"] .df-item-progress { grid-area: 2 / 2; }
   #dumbify-root[data-layout="table"] .df-item-duration,
   #dumbify-root[data-layout="table"] .df-shorts-arrow {
+    grid-row: 1;
     grid-column: 6;
     justify-self: end;
   }

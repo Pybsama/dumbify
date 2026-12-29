@@ -64,6 +64,8 @@ function videoRenderer(v) {
     viewCountText: { simpleText: v.views },
   }
   if (v.published) r.publishedTimeText = { simpleText: v.published }
+  if (v.startTime) r.upcomingEventData = { startTime: String(v.startTime) }
+  if (v.progress) r.thumbnailOverlays = [{ thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: v.progress } }]
   if (v.duration) r.lengthText = { simpleText: v.duration }
   if (v.live) r.badges = [{ metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_LIVE_NOW', label: 'LIVE' } }]
   return r
@@ -103,6 +105,31 @@ export function homePage(videos = sampleVideos(), token) {
   })
 }
 
+// The chips above a channel's videos, trimmed from a live page (29 Dec 2026, signed out).
+// Their words are translated; their order is not.
+const sortChip = (text, token) => ({ chipViewModel: { text, selected: text === 'Latest', tapCommand: { innertubeCommand: {
+  continuationCommand: { token, request: 'CONTINUATION_REQUEST_TYPE_BROWSE' },
+} } } })
+
+export function channelPage(videos = sampleVideos(), { token, chips = true } = {}) {
+  const [title, externalId] = CHANNELS[0]
+  const channelIds = [externalId]
+  return page({
+    initialData: {
+      metadata: { channelMetadataRenderer: { title, externalId, description: 'Slow, careful woodworking.' } },
+      header: { subscribeButtonRenderer: {
+        subscribed: true,
+        onSubscribeEndpoints: [{ subscribeEndpoint: { channelIds, params: 'sub' } }],
+        onUnsubscribeEndpoints: [{ unsubscribeEndpoint: { channelIds, params: 'unsub' } }],
+      } },
+      contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { selected: true, content: { richGridRenderer: {
+        contents: feedItems(videos, token),
+        ...(chips ? { header: { chipBarViewModel: { chips: [sortChip('Latest', 'latest'), sortChip('Popular', 'popular'), sortChip('Oldest', 'oldest')] } } } : {}),
+      } } } }] } },
+    },
+  })
+}
+
 export function playlistPage(title = 'Evening watching', videos = sampleVideos(6), token) {
   return page({
     initialData: {
@@ -112,6 +139,14 @@ export function playlistPage(title = 'Evening watching', videos = sampleVideos(6
       }] } } } }] } },
     },
   })
+}
+
+/** What following a chip returns: the chips again, then the videos in place of the old ones. */
+export function reloadedFeed(videos, token) {
+  return { onResponseReceivedActions: [
+    { reloadContinuationItemsCommand: { slot: 'RELOAD_CONTINUATION_SLOT_HEADER', continuationItems: [{ chipBarViewModel: { chips: [] } }] } },
+    { reloadContinuationItemsCommand: { slot: 'RELOAD_CONTINUATION_SLOT_BODY', continuationItems: feedItems(videos, token) } },
+  ] }
 }
 
 export function subscriptionsPage(videos = sampleVideos(), token) {

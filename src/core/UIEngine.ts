@@ -270,13 +270,14 @@ export function isDrawerOpen(): boolean {
 
 let toastTimer: number | null = null
 
-/** A brief message at the bottom of the window. */
-export function showToast(message: string) {
+/** A brief message at the bottom of the window. One that offers an Undo stays longer. */
+export function showToast(message: string, undo?: () => void) {
   root.querySelector('.df-toast')?.remove()
-  const t = h('div', { class: 'df-toast', role: 'status', text: message })
+  const t = h('div', { class: 'df-toast', role: 'status' }, message,
+    undo ? h('button', { class: 'df-toast-action', type: 'button', text: 'Undo', onclick: () => { t.remove(); undo() } }) : null)
   root.appendChild(t)
   if (toastTimer !== null) window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => t.remove(), 2600)
+  toastTimer = window.setTimeout(() => t.remove(), undo ? 8000 : 2600)
 }
 
 /** A centred state with an icon: nothing found, nothing here, and so on. */

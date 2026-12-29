@@ -9,8 +9,8 @@ const MAX_AGE = 6 * 60 * 60 * 1000
 
 export interface SavedList {
   page: FeedPage
-  /** The label of the filter or channel tab that was on. */
-  view: string
+  /** The labels of the filters, or the channel tab, that were on. */
+  view: string[]
   /** Which Shorts bundles were open, in order. */
   open: boolean[]
   scroll: number

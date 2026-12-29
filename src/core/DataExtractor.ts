@@ -147,6 +147,7 @@ export function vidFromRenderer(r: any): Video | null {
   const overlayDur = r.thumbnailOverlays?.find(
     (o: any) => o?.thumbnailOverlayTimeStatusRenderer?.text
   )?.thumbnailOverlayTimeStatusRenderer?.text?.simpleText
+  const startTime = Number(r.upcomingEventData?.startTime)
   return {
     id: r.videoId,
     title: extractText(r.title),
@@ -155,9 +156,14 @@ export function vidFromRenderer(r: any): Video | null {
       ?? r.shortBylineText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId ?? '',
     url: `/watch?v=${r.videoId}`,
     views: r.viewCountText?.simpleText ?? r.viewCountText?.runs?.map((x: any) => x.text).join('') ?? '',
-    published: r.publishedTimeText?.simpleText ?? '',
+    published: startTime
+      ? `Scheduled for ${new Date(startTime * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+      : r.publishedTimeText?.simpleText ?? '',
     duration: r.lengthText?.simpleText ?? overlayDur ?? '',
     live: !!r.badges?.some((b: any) => b?.metadataBadgeRenderer?.style === 'BADGE_STYLE_TYPE_LIVE_NOW'),
+    upcoming: !!startTime,
+    progress: r.thumbnailOverlays?.find((o: any) => o?.thumbnailOverlayResumePlaybackRenderer)
+      ?.thumbnailOverlayResumePlaybackRenderer.percentDurationWatched,
   }
 }
 
@@ -496,6 +502,8 @@ function lockupUrl(lockup: any): string {
 
 const VIEWS_TEXT = /^(no|[\d.,]+\s*[kmb]?\+?)\s*(views?|watching)$/i
 const DATE_TEXT = /\d.*\bago$|^(premiered|streamed)\b.*\d|\d{1,2}, \d{4}$/i
+// "Scheduled for 12/29/26, 3:00 AM": in any language, only a start time has a clock in it.
+const START_TEXT = /\d\D{1,3}\d{1,2}:\d{2}/
 
 export function vidFromLockup(lockup: any): Video | null {
   if (!lockup?.contentId || !lockup?.metadata?.lockupMetadataViewModel) return null
@@ -517,14 +525,18 @@ export function vidFromLockup(lockup: any): Video | null {
       ?.onTap?.innertubeCommand?.browseEndpoint?.browseId ?? ''
   }
 
-  const badges = (lockup.contentImage?.thumbnailViewModel?.overlays ?? [])
-    .flatMap((o: any) => o?.thumbnailBottomOverlayViewModel?.badges ?? [])
+  const overlays = (lockup.contentImage?.thumbnailViewModel?.overlays ?? [])
+    .map((o: any) => o?.thumbnailBottomOverlayViewModel)
+  const badges = overlays
+    .flatMap((o: any) => o?.badges ?? [])
     .map((b: any) => b?.thumbnailBadgeViewModel)
   const live = badges.some((b: any) => b?.badgeStyle === 'THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE')
 
   // Counts and dates carry an accessibilityLabel, and a view count an icon in place of the
   // word "views". The older shape has neither, so there the text itself has to match.
-  for (const part of rows.flatMap((row: any) => row?.metadataParts ?? [])) {
+  const parts = rows.flatMap((row: any) => row?.metadataParts ?? [])
+  const upcoming = !live && parts.some((part: any) => !part?.accessibilityLabel && START_TEXT.test(extractText(part?.text)))
+  for (const part of parts) {
     const t = extractText(part?.text)
     const bits = t.split('•').map((s) => s.trim()).filter(Boolean)
     const labelled = !!(part?.accessibilityLabel || part?.leadingIcon)
@@ -534,8 +546,8 @@ export function vidFromLockup(lockup: any): Video | null {
       continue
     }
     for (const bit of bits) {
-      if (DATE_TEXT.test(bit)) published ||= bit
-      else if (live || VIEWS_TEXT.test(bit)) views ||= bit
+      if (DATE_TEXT.test(bit) || (upcoming && START_TEXT.test(bit))) published ||= bit
+      else if (live || upcoming || VIEWS_TEXT.test(bit)) views ||= bit
       else if (part.leadingIcon) views ||= counted(bit, 'view')
       else if (labelled) published ||= bit
     }
@@ -553,6 +565,8 @@ export function vidFromLockup(lockup: any): Video | null {
     published,
     duration,
     live,
+    upcoming,
+    progress: overlays.find((o: any) => o?.progressBar)?.progressBar.thumbnailOverlayProgressBarViewModel?.startPercent,
   }
 }
 
@@ -729,7 +743,7 @@ function extractContinuationVideos(data: any): { videos: Video[]; token: string 
       ?? data?.onResponseReceivedCommands ?? []
     log(`extractContinuationVideos: ${eps.length} endpoints`)
     for (const ep of eps) {
-      const appendAction = ep?.appendContinuationItemsAction
+      const appendAction = ep?.appendContinuationItemsAction ?? ep?.reloadContinuationItemsCommand
       if (appendAction) {
         const items = appendAction?.continuationItems ?? []
         // Reuse the same collector the initial page load uses. The previous loop only
@@ -759,6 +773,9 @@ export interface FeedPage {
   playlists?: PlaylistItem[]
   channel?: Channel | null
   title?: string
+  /** Where a channel's own Popular list starts, and that list once it has been opened. */
+  popularToken?: string | null
+  popular?: FeedPage
 }
 
 // Only routes listed here have a real feed URL. Anything else must fail loudly - see
@@ -835,6 +852,14 @@ export async function fetchSearchResults(query: string): Promise<FeedPage | null
   return { videos: [], items, token }
 }
 
+// The chips above a channel's videos are Latest, Popular and Oldest. The words are
+// translated and nothing else names them, so it goes by place.
+function popularToken(data: any): string | null {
+  const chips = selectedTabContent(data)?.richGridRenderer?.header?.chipBarViewModel?.chips
+  if (chips?.length !== 3) return null
+  return chips[1].chipViewModel?.tapCommand?.innertubeCommand?.continuationCommand?.token ?? null
+}
+
 export async function fetchChannelPage(channelId: string): Promise<FeedPage | null> {
   log(`=== fetchChannelPage: ${channelId} ===`)
   if (!channelId) return { channel: null, videos: [], token: null }
@@ -847,7 +872,7 @@ export async function fetchChannelPage(channelId: string): Promise<FeedPage | nu
   const videos = extractFromData(d)
   const token = extractContinuationToken(d)
   log(`fetchChannelPage: "${channel?.name ?? ''}" ${videos.length} videos, token=${token ? 'yes' : 'no'}`)
-  return { channel, videos, token }
+  return { channel, videos, token, popularToken: popularToken(d) }
 }
 
 // Paginates any browse feed - home, subscriptions, history, watch-later, channel -

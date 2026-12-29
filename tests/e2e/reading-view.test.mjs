@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { commentsPage, feedContinuation, homePage, playlistPage, playlistPanel, sampleVideos, searchContinuation, searchPage, subscriptionsPage, watchPage } from './fixtures.mjs'
+import { channelPage, commentsPage, feedContinuation, homePage, playlistPage, playlistPanel, reloadedFeed, sampleVideos, searchContinuation, searchPage, subscriptionsPage, watchPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -39,10 +39,10 @@ describe('reading view', { skip }, () => {
   test('the home feed renders as a numbered list by default', async () => {
     const p = await h.youtube('/')
     await p.waitForSelector('.df-item-row:not(.df-skeleton)')
-    assert.equal(await p.locator('#df-feed > .df-item-row').count(), 18)
+    assert.equal(await p.locator('#df-feed > .df-item > .df-item-row').count(), 18)
     assert.equal(await rootAttr(p, 'layout'), 'list')
     // Numbers are a CSS counter: every row counts, and each one shows the counter.
-    assert.equal(await p.locator('#df-feed > .df-item-row').first().evaluate((el) => getComputedStyle(el).counterIncrement), 'df-item 1')
+    assert.equal(await p.locator('#df-feed > .df-item > .df-item-row').first().evaluate((el) => getComputedStyle(el).counterIncrement), 'df-item 1')
     assert.match(await p.locator('.df-item-number').first().evaluate((el) => getComputedStyle(el, '::before').content), /counter\(df-item/)
     assert.match(await p.locator('.df-page-title').textContent(), /^Good (morning|afternoon|evening)$/)
     assert.deepEqual(h.errors, [])
@@ -97,7 +97,7 @@ describe('reading view', { skip }, () => {
     await h.setSettings({ ...V2, showViews: false, showNumbers: false })
     const p = await h.youtube('/')
     await p.waitForSelector('.df-item-row:not(.df-skeleton)')
-    const row = p.locator('#df-feed > .df-item-row').first()
+    const row = p.locator('#df-feed > .df-item > .df-item-row').first()
     assert.equal(await row.locator('.df-item-views').evaluate((el) => getComputedStyle(el).display), 'none')
     assert.equal(await row.locator('.df-item-number').evaluate((el) => getComputedStyle(el).display), 'none')
     // Views gone, so the date's separator now follows the channel directly.
@@ -484,7 +484,7 @@ describe('reading view', { skip }, () => {
       ...v, channel: videos[0].channel, channelId: videos[0].channelId, published: v.live ? '' : '2 hours ago',
     }))
     // Repeat a video, extend an existing group and add a new one before an existing one
-    // (Yesterday before Unknown, City Lines before Workshop Notes).
+    // (Yesterday after Today, City Lines before Workshop Notes).
     const later = videos.slice(31).map((v) => ({
       ...v, channel: videos[1].channel, channelId: videos[1].channelId, published: '1 day ago',
     }))
@@ -499,7 +499,7 @@ describe('reading view', { skip }, () => {
     return { p, rows }
   }
 
-  for (const filter of ['All', 'By creator']) {
+  for (const filter of ['All', 'Group by creator']) {
     test(`loading another subscriptions page keeps the focused link and updates groups (${filter})`, async () => {
       const { p, rows } = await pagedSubscriptions()
       if (filter !== 'All') await p.getByRole('button', { name: filter, exact: true }).click()
@@ -514,25 +514,203 @@ describe('reading view', { skip }, () => {
       const names = await p.locator('.df-date-group-header > span:first-child').allTextContents()
       const counts = await p.locator('.df-group-count').allTextContents()
       if (filter === 'All') {
-        assert.deepEqual(names, ['Today', 'Yesterday', 'Unknown'])
-        assert.deepEqual(counts, ['30', '30', '1'])
+        assert.deepEqual(names, ['Live now', 'Today', 'Yesterday'])
+        assert.deepEqual(counts, ['1', '30', '30'])
       } else {
         assert.deepEqual(names, ['City Lines', 'Workshop Notes'])
         assert.deepEqual(counts, ['30', '31'])
         assert.deepEqual(await p.locator('.df-toolbar option').allTextContents(), ['Go to creator…', ...names])
       }
-      await p.getByRole('button', { name: 'Yesterday', exact: true }).click()
-      assert.equal(await rows.count(), 30)
+      // The range keeps the grouping, and includes today.
+      await p.getByRole('button', { name: 'Since yesterday', exact: true }).click()
+      assert.equal(await rows.count(), 61)
+      assert.equal(await p.locator('.df-date-group-header').first().locator('span').first().textContent(), filter === 'All' ? 'Live now' : 'City Lines')
     })
   }
 
-  test('a later subscriptions page fills an initially empty date filter', async () => {
+  test('subscriptions: each date filter includes the shorter ones', async () => {
+    const p = await subscriptions(published(['2h ago', '1d ago', '5d ago', '3w ago', '2mo ago']))
+    for (const [name, rows] of [['Today', 1], ['Since yesterday', 2], ['This week', 3], ['This month', 4], ['All', 5]]) {
+      await p.getByRole('button', { name, exact: true }).click()
+      assert.equal(await p.locator('.df-item-row').count(), rows, name)
+    }
+  })
+
+  test('a date filter loads on until the feed is older than its range', async () => {
     const { p, rows } = await pagedSubscriptions()
-    await p.getByRole('button', { name: 'Yesterday', exact: true }).click()
-    await h.until(async () => (await rows.count()) === 30, { what: 'the next day of subscriptions' })
-    assert.equal(await p.locator('#df-feed .df-empty').count(), 0)
+    await p.getByRole('button', { name: 'Today', exact: true }).click()
+    await p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await h.until(async () => (await p.locator('.df-item-row').count()) === 31, { what: 'the rest of today' })
     await p.getByRole('button', { name: 'All', exact: true }).click()
     assert.equal(await rows.count(), 61)
+  })
+
+  const published = (dates) => sampleVideos(dates.length).map((v, i) => ({ ...v, live: false, published: dates[i] }))
+  const groupNames = (p) => p.locator('.df-date-group-header > span:first-child').allTextContents()
+
+  async function subscriptions(videos, token) {
+    const p = await h.context.newPage()
+    await p.route('**/feed/subscriptions', (r) => r.fulfill({ contentType: 'text/html', body: subscriptionsPage(videos, token) }))
+    await p.goto('https://www.youtube.com/feed/subscriptions')
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+    return p
+  }
+
+  test('subscriptions: short dates are read, and a date that can’t be is never "Today"', async () => {
+    const p = await subscriptions(published(['5m ago', '3h ago', '1d ago', '5d ago', '3w ago', 'Streamed 2mo ago', '2y ago', 'vor 3 Stunden']))
+    assert.deepEqual(await groupNames(p), ['Today', 'Yesterday', 'Past week', 'Past month', 'Older', 'Unknown'])
+    assert.deepEqual(await p.locator('.df-group-count').allTextContents(), ['2', '1', '1', '1', '2', '1'])
+  })
+
+  test('subscriptions: no date groups or filters when no date can be read', async () => {
+    const p = await subscriptions(published(['vor 3 Stunden', 'hace 2 días', 'há 5 meses', '3 दिन पहले', '']))
+    assert.equal(await p.locator('.df-item-row').count(), 5)
+    assert.equal(await p.locator('.df-date-group-header').count(), 0)
+    assert.equal(await p.getByRole('button', { name: 'Today', exact: true }).isVisible(), false)
+  })
+
+  test('subscriptions: live and scheduled streams come first, and count as today', async () => {
+    const videos = published(['2h ago', '1d ago', '', ''])
+    videos[2].live = true
+    videos[3].startTime = Date.UTC(2027, 0, 5, 15) / 1000
+    const p = await subscriptions(videos)
+    assert.deepEqual(await groupNames(p), ['Live now', 'Scheduled', 'Today', 'Yesterday'])
+    assert.match(await p.locator('.df-date-group').nth(1).locator('.df-item-date').textContent(), /^Scheduled for Jan \d, .*\d:\d\d/)
+    await p.getByRole('button', { name: 'Today', exact: true }).click()
+    assert.deepEqual(await groupNames(p), ['Live now', 'Scheduled', 'Today'])
+  })
+
+  test('subscriptions: a filter that finds nothing more stops loading', async () => {
+    const page = (n, dates) => published(dates).map((v) => ({ ...v, id: `p${n}${v.id.slice(2)}` }))
+    const p = await subscriptions(page(0, ['2h ago', ...Array(29).fill('')]), 'next')
+    let asked = 0
+    await p.route('**/youtubei/**', (r) => r.fulfill({ json: feedContinuation(page(++asked, Array(30).fill('')), 'next') }))
+    await p.getByRole('button', { name: 'Today', exact: true }).click()
+    await p.waitForTimeout(1500)
+    assert.equal(await p.locator('.df-item-row').count(), 1)
+    assert.ok(asked <= 2, `asked for ${asked} more pages`)
+  })
+
+  const CHANNEL = '/channel/UCworkshopnotes000000001'
+
+  async function channel(path, options, respond) {
+    const p = await h.context.newPage()
+    await p.route('**/channel/**', (r) => r.fulfill({ contentType: 'text/html', body: channelPage(sampleVideos(30), options) }))
+    await p.route('**/youtubei/**', (r) => r.fulfill({ json: respond?.(r.request().postDataJSON().continuation) ?? {} }))
+    await p.goto(`https://www.youtube.com${path}`)
+    await p.waitForSelector('.df-tab')
+    return p
+  }
+
+  test('channel: Popular is YouTube’s own ranking, and pages on its own', async () => {
+    const all = sampleVideos(90)
+    const p = await channel(CHANNEL, { token: 'more-latest' }, (token) => ({
+      popular: reloadedFeed(all.slice(20, 50), 'more-popular'),
+      'more-popular': feedContinuation(all.slice(50, 60)),
+      'more-latest': feedContinuation(all.slice(60, 90)),
+    })[token])
+    const rows = p.locator('.df-item-row:not(.df-skeleton)')
+    const first = () => rows.first().getAttribute('href')
+    const toEnd = () => p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await p.getByRole('tab', { name: 'Popular' }).click()
+    await h.until(async () => await first() === `/watch?v=${all[20].id}`, { what: 'YouTube’s popular videos' })
+    assert.equal(await rows.count(), 30)
+    await toEnd()
+    await h.until(async () => await rows.count() === 40, { what: 'more popular videos' })
+    // Videos kept its own list, and its own place in it.
+    await p.getByRole('tab', { name: 'Videos' }).click()
+    assert.equal(await first(), `/watch?v=${all[0].id}`)
+    assert.equal(await rows.count(), 30)
+    await toEnd()
+    await h.until(async () => await rows.count() === 60, { what: 'more of the latest videos' })
+  })
+
+  test('channel: a page of Videos that fails does not stop Popular', async () => {
+    const all = sampleVideos(60)
+    const p = await h.context.newPage()
+    await p.route('**/channel/**', (r) => r.fulfill({ contentType: 'text/html', body: channelPage(all.slice(0, 30), { token: 'more-latest' }) }))
+    await p.route('**/youtubei/**', (r) => {
+      const { continuation } = r.request().postDataJSON()
+      if (continuation === 'more-latest') return r.fulfill({ status: 500 })
+      return r.fulfill({ json: continuation === 'popular' ? reloadedFeed(all.slice(0, 30), 'more') : feedContinuation(all.slice(30)) })
+    })
+    await p.goto(`https://www.youtube.com${CHANNEL}`)
+    const rows = p.locator('.df-item-row:not(.df-skeleton)')
+    const toEnd = () => p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await rows.nth(29).waitFor()
+    await toEnd()
+    await p.getByText('Couldn’t load more.').waitFor({ timeout: 5000 })
+    await p.getByRole('tab', { name: 'Popular' }).click()
+    await p.getByText('Couldn’t load more.').waitFor({ state: 'hidden', timeout: 5000 })
+    await toEnd()
+    await rows.nth(59).waitFor({ timeout: 5000 })
+  })
+
+  for (const [why, chips] of [['has no chip', false], ['fails', true]]) {
+    test(`channel: Popular sorts what is loaded when YouTube’s ${why}`, async () => {
+      const p = await channel(CHANNEL, { chips })
+      await p.getByRole('tab', { name: 'Popular' }).click()
+      await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+      const views = (await p.locator('.df-item-views').allTextContents()).map(parseFloat)
+      assert.equal(views.length, 30)
+      assert.deepEqual(views.slice(1), views.slice(1).sort((a, b) => b - a))
+    })
+  }
+
+  test('channel: a link to About or Playlists opens that tab', async () => {
+    // Cards lay the list out as a grid, which must not show it under About.
+    await h.patchSettings({ layout: 'cards' })
+    for (const [path, tab, there, hidden] of [
+      ['about', 'About', '.df-channel-about', '#df-feed'],
+      ['playlists', 'Playlists', '.df-empty', '.df-channel-about'],
+    ]) {
+      const p = await channel(`${CHANNEL}/${path}`)
+      await p.locator(there).waitFor({ timeout: 5000 })
+      assert.equal(await p.getByRole('tab', { selected: true }).textContent(), tab)
+      assert.equal(await p.locator(hidden).isVisible(), false)
+    }
+  })
+
+  test('channel: unsubscribing offers an Undo', async () => {
+    const p = await channel(CHANNEL)
+    const calls = []
+    p.on('request', (r) => { if (r.url().includes('/subscription/')) calls.push(new URL(r.url()).pathname.split('/').pop()) })
+    await p.getByRole('button', { name: 'Unsubscribe from Workshop Notes' }).click()
+    await p.locator('.df-toast', { hasText: 'Unsubscribed from Workshop Notes' }).getByRole('button', { name: 'Undo' }).click({ timeout: 5000 })
+    await p.getByRole('button', { name: 'Unsubscribe from Workshop Notes' }).waitFor()
+    await h.until(() => calls.length === 2, { what: 'both requests' })
+    assert.deepEqual(calls, ['unsubscribe', 'subscribe'])
+    assert.equal(await p.locator('.df-toast').count(), 0)
+  })
+
+  test('a row says how much of the video is left, or that it was watched', async () => {
+    const videos = published(['2h ago', '3h ago', '4h ago']).map((v, i) => ({ ...v, duration: '1:00:00', progress: [100, 75, 0][i] }))
+    const p = await subscriptions(videos)
+    const metas = await p.locator('.df-item-meta').allInnerTexts()
+    assert.match(metas[0], /2h ago\s*Watched$/)
+    assert.match(metas[1], /3h ago\s*15 min left$/)
+    assert.match(metas[2], /4h ago$/)
+    // In the table it goes under the title, and the length keeps its place.
+    await h.patchSettings({ layout: 'table' })
+    await p.waitForSelector('#dumbify-root[data-layout="table"]')
+    const row = p.locator('.df-item-row').first()
+    const top = (sel) => row.locator(sel).evaluate((el) => el.getBoundingClientRect().top)
+    assert.ok(await top('.df-item-progress') > await top('.df-item-title'))
+    assert.ok(await top('.df-item-duration') < await top('.df-item-progress'))
+  })
+
+  test('lists are lists, and titles are headings, for screen readers', async () => {
+    const lists = async (path) => {
+      const p = await h.youtube(path)
+      await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+      const all = p.locator('#dumbify-content').getByRole('list')
+      return { p, sizes: await Promise.all((await all.all()).map((l) => l.locator(':scope > [role="listitem"]').count())) }
+    }
+    const home = await lists('/')
+    assert.deepEqual(home.sizes, [18])
+    assert.equal(await home.p.getByRole('listitem').first().getByRole('link').first().getByRole('heading', { level: 3 }).count(), 1)
+    // The Shorts of one day are one item of its list, and a closed list of their own.
+    assert.deepEqual((await lists('/feed/history')).sizes, [4, 4, 4])
   })
 
   test('requests act as the account and brand channel YouTube is switched to', async () => {
@@ -563,7 +741,7 @@ describe('reading view', { skip }, () => {
     assert.equal(await bundle.count(), 1)
     assert.equal(await bundle.locator('.df-shorts-count').textContent(), '3 shorts')
     await bundle.locator('summary').click()
-    assert.equal(await bundle.locator('.df-shorts-items > .df-item-row').count(), 3)
+    assert.equal(await bundle.locator('.df-shorts-items .df-item-row').count(), 3)
     // Shorts carry the mark instead of a number and do not advance the count.
     const increments = await p.locator('.df-date-group').first().locator('.df-item-row')
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).counterIncrement))
@@ -691,7 +869,7 @@ describe('reading view', { skip }, () => {
     assert.equal(await foot.textContent(), '')
     await p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
     await foot.getByText('That’s everything').waitFor()
-    assert.equal(await p.locator('#df-feed > .df-item-row').count(), 30)
+    assert.equal(await p.locator('#df-feed > .df-item > .df-item-row').count(), 30)
 
     await p.goto('https://www.youtube.com/results?search_query=')
     await p.waitForSelector('#df-feed .df-empty')
@@ -758,9 +936,11 @@ describe('reading view', { skip }, () => {
     const p = await h.context.newPage()
     p.setDefaultTimeout(5000)
     await p.goto('https://www.youtube.com/feed/subscriptions')
-    await p.getByRole('button', { name: 'Yesterday', exact: true }).click()
+    const chosen = p.locator('.df-chip[aria-pressed="true"]')
+    await p.getByRole('button', { name: 'Since yesterday', exact: true }).click()
+    await p.getByRole('button', { name: 'Group by creator', exact: true }).click()
     let trip = await openAndGoBack(p, '/feed/subscriptions', 1)
-    assert.equal(await p.locator('.df-chip.df-active').textContent(), 'Yesterday')
+    assert.deepEqual(await chosen.allTextContents(), ['Since yesterday', 'Group by creator'])
     assert.deepEqual(trip.after, trip.before)
 
     await p.goto('https://www.youtube.com/channel/UCworkshopnotes000000001/videos')
@@ -777,6 +957,44 @@ describe('reading view', { skip }, () => {
     trip = await openAndGoBack(p, '/feed/history', 3)
     assert.equal(await p.locator('.df-shorts-bundle[open]').count(), 1)
     assert.deepEqual(trip.after, trip.before)
+  })
+
+  test('Back keeps YouTube’s Popular list, and the tab an address opened', async () => {
+    const all = sampleVideos(90).map((v, i) => ({ ...v, title: `Video ${i}` }))
+    const asked = []
+    const p = await channel(`${CHANNEL}/playlists`, { token: 'more-latest' }, (token) => {
+      asked.push(token)
+      return {
+        popular: reloadedFeed(all.slice(30, 60), 'more-popular'),
+        'more-popular': feedContinuation(all.slice(60, 80), 'last-popular'),
+        'more-latest': feedContinuation(all.slice(80, 90)),
+      }[token]
+    })
+    p.setDefaultTimeout(5000)
+    const tab = p.locator('.df-tab[aria-selected="true"]')
+    assert.equal(await tab.textContent(), 'Playlists')
+    await p.getByRole('tab', { name: 'Popular' }).click()
+    const rows = p.locator('#df-feed .df-item-row:not(.df-skeleton)')
+    await p.getByText('Video 30', { exact: true }).waitFor()
+    await rows.nth(29).scrollIntoViewIfNeeded()
+    await rows.nth(49).waitFor()
+    const { before, after } = await openAndGoBack(p, `${CHANNEL}/playlists`, 35)
+    assert.equal(await tab.textContent(), 'Popular')
+    assert.ok(before.scroll > 0)
+    assert.deepEqual(after, before)
+    assert.deepEqual(asked, ['popular', 'more-popular'])
+    // Videos still goes on from its own place.
+    await p.getByRole('tab', { name: 'Videos' }).click()
+    await p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await rows.nth(39).waitFor()
+    assert.equal(asked.at(-1), 'more-latest')
+
+    await p.goto(`https://www.youtube.com${CHANNEL}/about`)
+    await p.locator('.df-channel-about').waitFor()
+    await p.goto('https://www.youtube.com/')
+    await p.goBack()
+    await p.locator('.df-channel-about').waitFor()
+    assert.equal(await tab.textContent(), 'About')
   })
 
   test('Back never shows a list that belongs to another account', async () => {
@@ -817,8 +1035,8 @@ describe('reading view', { skip }, () => {
       window.dispatchEvent(new Event('yt-navigate-finish'))
     })
     await p.waitForFunction(() => !window.__sameDocument)
-    await p.waitForSelector('#df-feed > .df-item-row:not(.df-skeleton)')
-    assert.equal(await p.locator('#df-feed > .df-item-row').count(), 18)
+    await p.waitForSelector('#df-feed > .df-item > .df-item-row:not(.df-skeleton)')
+    assert.equal(await p.locator('#df-feed > .df-item > .df-item-row').count(), 18)
   })
 
   test('signed out: a hidden video never plays, and normal YouTube is one click away', async () => {
