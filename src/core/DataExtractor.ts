@@ -1150,10 +1150,30 @@ function payloadsIn(data: any, payloadKey: string): Map<string, any> {
   return map
 }
 
+// YouTube shortens the addresses it shows ("https://example.com/a-lo...") and wraps the real
+// one in its own redirect. Puts the real one back in the text.
+export function commentText(content: any): string {
+  let text: string = content?.content ?? ''
+  // Last first, so the positions of the ones before still hold.
+  const runs = [...(content?.commandRuns ?? [])].sort((a, b) => (b.startIndex ?? 0) - (a.startIndex ?? 0))
+  for (const { startIndex: start = 0, length = 0, onTap } of runs) {
+    const cmd = onTap?.innertubeCommand
+    const end = start + length
+    const url = cmd?.urlEndpoint?.url ?? (/^https?:/.test(text.slice(start, end)) && cmd?.commandMetadata?.webCommandMetadata?.url)
+    if (!url) continue
+    try {
+      const link = new URL(url, 'https://www.youtube.com')
+      const real = link.pathname === '/redirect' ? new URL(link.searchParams.get('q') ?? '') : link
+      if (/^https?:$/.test(real.protocol)) text = text.slice(0, start) + real.href + text.slice(end)
+    } catch { /* not an address: leave the text as it is */ }
+  }
+  return text
+}
+
 type CommentEntityBase = Pick<CommentItem, 'author' | 'time' | 'text' | 'likesLiked' | 'likesNotliked'>
 
 function parseCommentEntity(p: any): CommentEntityBase | null {
-  const text = p?.properties?.content?.content ?? ''
+  const text = commentText(p?.properties?.content)
   if (!text) return null
   const likesLiked = p?.toolbar?.likeCountLiked ?? ''
   const likesNotliked = p?.toolbar?.likeCountNotliked ?? ''

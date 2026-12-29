@@ -2441,6 +2441,15 @@ video.df-wall {
   overflow-wrap: anywhere;
 }
 
+.df-text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--df-accent-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .df-comment-actions {
   display: flex;
   flex-wrap: wrap;

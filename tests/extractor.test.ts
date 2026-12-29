@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  parseJSONBlock, tryFindInText, parseInitialData, extractText,
+  commentText, parseJSONBlock, tryFindInText, parseInitialData, extractText,
   channelHandlePath, parseCountText, continuationTokenOf,
   selectedTabContent, vidFromRenderer, vidFromLockup, collectItemVideos, sectionHeaderText,
   extractChannelHeader, extractChannelPlaylists,
@@ -107,6 +107,22 @@ test('parseCountText: a word is only a unit when all of it is (#99)', () => {
 test('parseCountText: junk is empty', () => {
   assert.equal(parseCountText(''), '')
   assert.equal(parseCountText('no digits'), '')
+})
+
+// ---- commentText ----
+
+test('commentText: shortened addresses become the real ones, and nothing else changes', () => {
+  const content = '🎻 see https://example.com/a-lo... at 9:45, or https://www.youtube.com/wat... @you bad.link'
+  const run = (shown: string, innertubeCommand: object) => ({ startIndex: content.indexOf(shown), length: shown.length, onTap: { innertubeCommand } })
+  const page = (url: string) => ({ commandMetadata: { webCommandMetadata: { url } } })
+  assert.equal(commentText({ content, commandRuns: [
+    run('https://example.com/a-lo...', { urlEndpoint: { url: 'https://www.youtube.com/redirect?event=comments&q=https%3A%2F%2Fexample.com%2Fa-long%3Fx%3D1' } }),
+    run('9:45', page('/watch?v=a&t=585s')),
+    run('https://www.youtube.com/wat...', page('/watch?v=abc')),
+    run('@you', page('/@you')),
+    run('bad.link', { urlEndpoint: { url: 'javascript:alert(1)' } }),
+  ] }), '🎻 see https://example.com/a-long?x=1 at 9:45, or https://www.youtube.com/watch?v=abc @you bad.link')
+  assert.equal(commentText({ content: 'plain' }), 'plain')
 })
 
 // ---- continuationTokenOf: both shapes, the playlist paging fix ----

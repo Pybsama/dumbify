@@ -22,7 +22,7 @@ import {
   type SavePlaylist,
 } from '../core/DataExtractor'
 import { linkTo } from '../core/PageManager'
-import { h, avatar } from '../ui/dom'
+import { h, avatar, linkText } from '../ui/dom'
 import { UI_LOCALE, shortcutLabel } from '../ui/routes'
 import { icon } from '../ui/icons'
 import { setCrumbs } from './shell'
@@ -558,6 +558,13 @@ function restorePlayer() {
   originalSibling = null
 }
 
+function seekTo(seconds: number) {
+  const video = movedPlayer?.querySelector('video')
+  if (!video) return
+  video.currentTime = seconds
+  movedPlayer!.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+
 // Posting goes through the API only. The previous native path drove YouTube's own
 // composer via execCommand + a simulated submit click, then resolved 'ok' on a 400ms
 // timer regardless of what actually happened - so a comment that never posted still
@@ -734,7 +741,7 @@ function renderCommentItem(c: CommentItem, addToThread?: (text: string) => void)
       h('span', { class: 'df-comment-author', text: c.author }),
       c.time ? h('span', { class: 'df-comment-time', text: c.time }) : null,
     ),
-    h('p', { class: 'df-comment-text', text: c.text }),
+    h('p', { class: 'df-comment-text' }, ...linkText(c.text, seekTo)),
   )
 
   const likeBtn = h('button', { class: 'df-comment-action', type: 'button' })
@@ -1032,7 +1039,7 @@ function buildWatchPage(nav: NavigationState) {
   const description = h('details', { class: 'df-watch-description' },
     h('summary', null, icon('chevron'), 'Description',
       firstLine ? h('span', { class: 'df-summary-hint', text: `— ${firstLine}` }) : null),
-    h('p', { class: 'df-watch-description-text', text: descriptionText || 'No description.' }),
+    h('p', { class: 'df-watch-description-text' }, ...linkText(descriptionText || 'No description.', seekTo)),
   )
 
   mainCol.appendChild(h('div', { class: 'df-watch-info' }, title, metaBar, description))

@@ -171,7 +171,7 @@ export function commentsPage(comments, { token, reply = false } = {}) {
 }
 
 export function watchPage(v = sampleVideos()[0]) {
-  const description = 'Six joints, no nails, no glue.\n\nIn this video we cut a kanawa tsugi by hand and look at why it holds.\n\nChapters\n0:00 Intro\n2:10 Marking out\n9:45 Cutting\n15:30 The reveal'
+  const description = 'Six joints, no nails, no glue.\n\nIn this video we cut a kanawa tsugi by hand and look at why it holds.\n\nChapters\n0:00 Intro\n2:10 Marking out\n9:45 Cutting\n15:30 The reveal\n\nPlans (https://example.com/plans?a=1&b=2). Not links: 16:9:1, 7:75, javascript:alert(1), <b>bold</b>'
   return page({
     title: `${v.title} - YouTube`,
     playerResponse: {

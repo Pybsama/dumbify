@@ -537,6 +537,24 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('text=No comments yet').count(), 0)
   })
 
+  test('watch page: times seek and addresses are links, in the description and comments', async () => {
+    const { p } = await comments({ comments: commentsPage([{ id: 'c0', text: 'At 1:02:03 see http://example.org/x_(y), thanks' }]) })
+    await p.waitForSelector('.df-native-player video')
+    const at = () => p.evaluate(() => document.querySelector('.df-native-player video').currentTime)
+    await p.click('.df-comment-text button')
+    assert.equal(await at(), 3723)
+    await p.click('.df-watch-description summary')
+    const links = p.locator('.df-watch-description-text .df-text-link')
+    assert.deepEqual(await links.allTextContents(), ['0:00', '2:10', '9:45', '15:30', 'https://example.com/plans?a=1&b=2'])
+    await links.nth(2).click()
+    assert.equal(await at(), 585)
+    assert.deepEqual(await p.locator('a.df-text-link').evaluateAll((els) => els.map((a) => [a.href, a.target, a.rel])), [
+      ['https://example.com/plans?a=1&b=2', '_blank', 'noopener noreferrer'],
+      ['http://example.org/x_(y)', '_blank', 'noopener noreferrer'],
+    ])
+    assert.match(await p.locator('.df-watch-description-text').textContent(), /plans\?a=1&b=2\)\. Not links: 16:9:1, 7:75, javascript:alert\(1\), <b>bold<\/b>$/)
+  })
+
   test('watch page: more comments go below the rest, and the focus goes to them', async () => {
     const { p, text } = await comments({ comments: commentsPage(FIVE.slice(0, 3), { token: 'more' }), more: commentsPage(FIVE.slice(3)), create_comment: { ok: 1 } })
     await p.waitForSelector('text=More comments')
