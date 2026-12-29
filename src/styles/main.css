@@ -2128,10 +2128,6 @@ video.df-wall {
   color: var(--df-accent-fg);
 }
 
-.df-save-row--failed .df-save-row-name {
-  text-decoration: line-through;
-}
-
 .df-save-row-name {
   overflow: hidden;
   text-overflow: ellipsis;

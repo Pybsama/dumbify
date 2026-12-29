@@ -1,5 +1,5 @@
 import type { Feature, NavigationState, Video } from '../types'
-import { content, renderNotFound, currentSettings, onAppearance } from '../core/UIEngine'
+import { content, renderNotFound, currentSettings, onAppearance, showToast } from '../core/UIEngine'
 
 import {
   extractPageError,
@@ -323,18 +323,7 @@ function closeSavePicker() {
   savePickerClose?.()
 }
 
-function paintSaveButton(btn: HTMLButtonElement, playlists: SavePlaylist[]) {
-  const saved = playlists.some((p) => p.saved)
-  btn.classList.toggle('df-on', saved)
-  btn.replaceChildren(icon('bookmark'), saved ? 'Saved' : 'Save')
-}
-
-function renderSaveRow(
-  p: SavePlaylist,
-  videoId: string,
-  btn: HTMLButtonElement,
-  all: SavePlaylist[]
-): HTMLElement {
+function renderSaveRow(p: SavePlaylist, videoId: string): HTMLElement {
   const row = h('button', { class: 'df-save-row', type: 'button', role: 'checkbox' },
     h('span', { class: 'df-save-row-box', 'aria-hidden': 'true' }, icon('check')),
     h('span', { class: 'df-save-row-name', text: p.title }),
@@ -352,15 +341,12 @@ function renderSaveRow(
     const next = !p.saved
     p.saved = next
     paint()
-    paintSaveButton(btn, all)
 
     const ok = await setVideoInPlaylist(p.id, videoId, next)
     if (!ok) {
       p.saved = !next
       paint()
-      paintSaveButton(btn, all)
-      row.classList.add('df-save-row--failed')
-      window.setTimeout(() => row.classList.remove('df-save-row--failed'), 1500)
+      showToast(`Couldn’t ${next ? 'save to' : 'remove from'} ${p.title}`)
     }
     row.disabled = false
   }
@@ -369,12 +355,7 @@ function renderSaveRow(
 
 // The "+ New playlist" footer, which swaps in place for a name + visibility form the
 // way youtube.com's own save dialog does.
-function renderCreateFooter(
-  panel: HTMLElement,
-  videoId: string,
-  btn: HTMLButtonElement,
-  all: SavePlaylist[]
-): HTMLElement {
+function renderCreateFooter(panel: HTMLElement, videoId: string): HTMLElement {
   const open = h('button', { class: 'df-save-row df-save-create-open', type: 'button' }, icon('plus'), 'New playlist')
   const footer = h('div', { class: 'df-save-create' }, open)
 
@@ -400,7 +381,7 @@ function renderCreateFooter(
     }
 
     cancel.onclick = () => {
-      footer.replaceWith(renderCreateFooter(panel, videoId, btn, all))
+      footer.replaceWith(renderCreateFooter(panel, videoId))
     }
 
     form.onsubmit = async (e) => {
@@ -422,10 +403,8 @@ function renderCreateFooter(
         return
       }
 
-      all.push(made)
-      panel.insertBefore(renderSaveRow(made, videoId, btn, all), footer)
-      paintSaveButton(btn, all)
-      footer.replaceWith(renderCreateFooter(panel, videoId, btn, all))
+      panel.insertBefore(renderSaveRow(made, videoId), footer)
+      footer.replaceWith(renderCreateFooter(panel, videoId))
     }
   }
 
@@ -475,9 +454,8 @@ function toggleSavePicker(btn: HTMLButtonElement, videoId: string) {
     } else {
       if (playlists.length) status.remove()
       else status.textContent = 'No playlists yet.'
-      paintSaveButton(btn, playlists)
-      playlists.forEach((p) => panel.appendChild(renderSaveRow(p, videoId, btn, playlists)))
-      panel.appendChild(renderCreateFooter(panel, videoId, btn, playlists))
+      playlists.forEach((p) => panel.appendChild(renderSaveRow(p, videoId)))
+      panel.appendChild(renderCreateFooter(panel, videoId))
     }
     panel.scrollIntoView({ block: 'nearest' })
     // The button that was pressed is gone.
@@ -1215,7 +1193,7 @@ function buildWatchPage(nav: NavigationState) {
   paintInitialLikeState(likeBtn)
   watchLikeState(likeBtn)
 
-  const saveBtn = h('button', { class: 'df-btn df-watch-action', type: 'button', 'aria-haspopup': 'dialog' }, icon('bookmark'), 'Save')
+  const saveBtn = h('button', { class: 'df-btn df-watch-action', type: 'button', 'aria-haspopup': 'dialog' }, icon('bookmark'), 'Save to…')
   saveBtn.onclick = () => toggleSavePicker(saveBtn, video.id)
   actions.appendChild(saveBtn)
 

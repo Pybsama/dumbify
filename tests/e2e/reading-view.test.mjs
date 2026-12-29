@@ -849,4 +849,14 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     await p.locator('.df-save-row', { hasText: 'Woodwork' }).waitFor()
     assert.ok(await p.locator('.df-save-row').first().evaluate((el) => el === document.activeElement))
   })
+
+  test('the Save button keeps its label, and a failed save is said in words', async () => {
+    const p = await watch({}, { api: saveApi })
+    await saveButton(p).click()
+    const row = p.locator('.df-save-row', { hasText: 'Woodwork' })
+    await row.click()
+    await p.locator('.df-toast', { hasText: 'Couldn’t save to Woodwork' }).waitFor({ timeout: 5000 })
+    assert.equal(await row.getAttribute('aria-checked'), 'false')
+    assert.equal(await saveButton(p).textContent(), 'Save to…')
+  })
 })

@@ -142,7 +142,7 @@ function watchPage(v: Sample): HTMLElement[] {
           h('span', { class: 'df-watch-meta-item', text: v.date ? `${v.views} · ${v.date}` : v.views }),
           h('div', { class: 'df-watch-actions' },
             h('button', { class: 'df-btn df-on', type: 'button' }, icon('thumb'), 'Liked'),
-            h('button', { class: 'df-btn', type: 'button' }, icon('bookmark'), 'Save'),
+            h('button', { class: 'df-btn', type: 'button' }, icon('bookmark'), 'Save to…'),
             h('button', { class: 'df-btn df-on', type: 'button' }, icon('comment'), 'Comments · 1.2K'))),
         h('details', { class: 'df-watch-description' },
           h('summary', null, icon('chevron'), 'Description', h('span', { class: 'df-summary-hint', text: `— ${v.about}` })),
