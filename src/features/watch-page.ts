@@ -1,8 +1,9 @@
 import type { Feature, NavigationState, Video } from '../types'
-import { content, renderNotFound, currentSettings, onAppearance, sheet } from '../core/UIEngine'
+import { content, renderNotFound, currentSettings, onAppearance, sheet, showToast, emptyState } from '../core/UIEngine'
 
 import {
   extractPageError,
+  extractVideoError,
   extractWatchData,
   extractCommentsFromPage,
   fetchMoreComments,
@@ -12,6 +13,8 @@ import {
   performCommentAction,
   extractLikeStatus,
   localComment,
+  extractPlaylistPanel,
+  fetchPlaylistPanelContinuation,
   fetchPlaylistPage,
   fetchBrowseContinuation,
   fetchSavePlaylists,
@@ -62,6 +65,10 @@ let playlistPanel: HTMLElement | null = null
 let playlistVideos: Video[] = []
 let playlistTitle = ''
 let playlistToken: string | null = null
+let playlistBefore = 0
+let playlistTotal: number | null = null
+// The page's own panel and the playlist page continue through different endpoints.
+let fetchMorePlaylist: typeof fetchPlaylistPanelContinuation = fetchPlaylistPanelContinuation
 let playlistCurrentId: string | null = null
 
 // Waits for a native YouTube element to appear, then hands off. Bounded on purpose:
@@ -281,18 +288,7 @@ function closeSavePicker() {
   savePickerClose?.()
 }
 
-function paintSaveButton(btn: HTMLButtonElement, playlists: SavePlaylist[]) {
-  const saved = playlists.some((p) => p.saved)
-  btn.classList.toggle('df-on', saved)
-  btn.replaceChildren(icon('bookmark'), saved ? 'Saved' : 'Save')
-}
-
-function renderSaveRow(
-  p: SavePlaylist,
-  videoId: string,
-  btn: HTMLButtonElement,
-  all: SavePlaylist[]
-): HTMLElement {
+function renderSaveRow(p: SavePlaylist, videoId: string): HTMLElement {
   const row = h('button', { class: 'df-save-row', type: 'button', role: 'checkbox' },
     h('span', { class: 'df-save-row-box', 'aria-hidden': 'true' }, icon('check')),
     h('span', { class: 'df-save-row-name', text: p.title }),
@@ -310,15 +306,12 @@ function renderSaveRow(
     const next = !p.saved
     p.saved = next
     paint()
-    paintSaveButton(btn, all)
 
     const ok = await setVideoInPlaylist(p.id, videoId, next)
     if (!ok) {
       p.saved = !next
       paint()
-      paintSaveButton(btn, all)
-      row.classList.add('df-save-row--failed')
-      window.setTimeout(() => row.classList.remove('df-save-row--failed'), 1500)
+      showToast(`Couldn’t ${next ? 'save to' : 'remove from'} ${p.title}`)
     }
     row.disabled = false
   }
@@ -327,12 +320,7 @@ function renderSaveRow(
 
 // The "+ New playlist" footer, which swaps in place for a name + visibility form the
 // way youtube.com's own save dialog does.
-function renderCreateFooter(
-  panel: HTMLElement,
-  videoId: string,
-  btn: HTMLButtonElement,
-  all: SavePlaylist[]
-): HTMLElement {
+function renderCreateFooter(panel: HTMLElement, videoId: string): HTMLElement {
   const open = h('button', { class: 'df-save-row df-save-create-open', type: 'button' }, icon('plus'), 'New playlist')
   const footer = h('div', { class: 'df-save-create' }, open)
 
@@ -349,6 +337,8 @@ function renderCreateFooter(
     const form = h('form', { class: 'df-save-create-form' }, name, privacy, h('div', { class: 'df-save-create-actions' }, create, cancel), error)
     footer.replaceChildren(form)
     name.focus()
+    panel.scrollIntoView({ block: 'nearest' })
+    footer.scrollIntoView({ block: 'nearest' })
 
     name.oninput = () => {
       create.disabled = !name.value.trim()
@@ -356,7 +346,7 @@ function renderCreateFooter(
     }
 
     cancel.onclick = () => {
-      footer.replaceWith(renderCreateFooter(panel, videoId, btn, all))
+      footer.replaceWith(renderCreateFooter(panel, videoId))
     }
 
     form.onsubmit = async (e) => {
@@ -378,10 +368,8 @@ function renderCreateFooter(
         return
       }
 
-      all.push(made)
-      panel.insertBefore(renderSaveRow(made, videoId, btn, all), footer)
-      paintSaveButton(btn, all)
-      footer.replaceWith(renderCreateFooter(panel, videoId, btn, all))
+      panel.insertBefore(renderSaveRow(made, videoId), footer)
+      footer.replaceWith(renderCreateFooter(panel, videoId))
     }
   }
 
@@ -394,10 +382,11 @@ function toggleSavePicker(btn: HTMLButtonElement, videoId: string) {
     return
   }
 
-  const status = h('p', { class: 'df-save-picker-status', text: 'Loading your playlists…' })
-  const panel = h('div', { class: 'df-save-picker', role: 'dialog', 'aria-label': 'Save to playlist' }, status)
+  const status = h('p', { class: 'df-save-picker-status', role: 'status' })
+  const panel = h('div', { class: 'df-save-picker', role: 'dialog', 'aria-label': 'Save to playlist' })
   savePicker = panel
   btn.parentElement!.appendChild(panel)
+  panel.scrollIntoView({ block: 'nearest' })
 
   const onDocClick = (e: MouseEvent) => {
     const t = e.target as Node
@@ -405,7 +394,9 @@ function toggleSavePicker(btn: HTMLButtonElement, videoId: string) {
     closeSavePicker()
   }
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') closeSavePicker()
+    if (e.key !== 'Escape') return
+    closeSavePicker()
+    btn.focus()
   }
   savePickerClose = () => {
     document.removeEventListener('click', onDocClick, true)
@@ -417,17 +408,25 @@ function toggleSavePicker(btn: HTMLButtonElement, videoId: string) {
   document.addEventListener('click', onDocClick, true)
   document.addEventListener('keydown', onKey)
 
-  fetchSavePlaylists(videoId).then((playlists) => {
+  const load = async (again = false) => {
+    status.textContent = 'Loading your playlists…'
+    panel.replaceChildren(status)
+    const playlists = await fetchSavePlaylists(videoId)
     if (savePicker !== panel) return
-    if (!playlists.length) {
-      status.textContent = 'No playlists yet. Sign in to YouTube to save videos.'
-      return
+    if (!playlists) {
+      status.textContent = 'Couldn’t load your playlists.'
+      panel.append(h('button', { class: 'df-save-row', type: 'button', onclick: () => load(true) }, icon('reset'), 'Try again'))
+    } else {
+      if (playlists.length) status.remove()
+      else status.textContent = 'No playlists yet.'
+      playlists.forEach((p) => panel.appendChild(renderSaveRow(p, videoId)))
+      panel.appendChild(renderCreateFooter(panel, videoId))
     }
-    panel.replaceChildren()
-    paintSaveButton(btn, playlists)
-    playlists.forEach((p) => panel.appendChild(renderSaveRow(p, videoId, btn, playlists)))
-    panel.appendChild(renderCreateFooter(panel, videoId, btn, playlists))
-  })
+    panel.scrollIntoView({ block: 'nearest' })
+    // The button that was pressed is gone.
+    if (again) panel.querySelector('button')!.focus()
+  }
+  void load()
 }
 
 let moveCheck: number | undefined
@@ -485,6 +484,24 @@ function bindFullscreen(signal: AbortSignal) {
   document.addEventListener('keydown', onKey, { capture: true, signal })
 }
 
+// A finished video stays put: YouTube's jump to another one is refused unless the reader
+// has just clicked or pressed something, or a playlist has more to play. Their saved
+// autoplay setting is left alone. Hiding the end from the player instead makes it replay.
+function bindStayPut(signal: AbortSignal) {
+  let asked = -Infinity
+  const onInput = (e: Event) => { asked = e.timeStamp }
+  window.addEventListener('click', onInput, { capture: true, signal })
+  window.addEventListener('keydown', onInput, { capture: true, signal })
+  window.addEventListener('yt-navigate', (e) => {
+    if (e.timeStamp - asked < 500) return
+    if (new URLSearchParams(location.search).has('list')) {
+      const at = playlistVideos.findIndex((v) => v.id === playlistCurrentId)
+      if (!playlistVideos.length || playlistVideos[at + 1] || playlistToken) return
+    }
+    e.stopImmediatePropagation()
+  }, { capture: true, signal })
+}
+
 function stopWaitingForPlayer() {
   playerWatcher?.disconnect()
   playerWatcher = null
@@ -499,7 +516,7 @@ function movePlayerNow(target: HTMLElement, el: HTMLElement) {
   originalParent = el.parentElement
   originalSibling = el.nextSibling
   el.classList.add('df-native-player')
-  target.appendChild(el)
+  target.replaceChildren(el)
   movedPlayer = el
   // Moving it dropped the focus YouTube gives it, which Space and the player's other keys need.
   if (document.activeElement === document.body || document.activeElement === sheet) playerContainer()?.focus({ preventScroll: true })
@@ -507,6 +524,7 @@ function movePlayerNow(target: HTMLElement, el: HTMLElement) {
   playerListeners = new AbortController()
   bindAspectSync(playerListeners.signal)
   bindFullscreen(playerListeners.signal)
+  bindStayPut(playerListeners.signal)
   checkPlaybackHealth()
 }
 
@@ -861,6 +879,8 @@ function resetPlaylist() {
   playlistVideos = []
   playlistTitle = ''
   playlistToken = null
+  playlistBefore = 0
+  playlistTotal = null
   playlistCurrentId = null
 }
 
@@ -873,11 +893,20 @@ function renderPlaylistItem(video: Video, index: number, current: boolean): HTML
     ),
   )
   if (current) item.setAttribute('aria-current', 'true')
-  else {
-    const listParam = new URLSearchParams(location.search).get('list')
-    linkTo(item, listParam ? `/watch?v=${video.id}&list=${listParam}` : `/watch?v=${video.id}`)
-  }
+  else linkToPlaylistVideo(item, video)
   return item
+}
+
+function linkToPlaylistVideo(el: HTMLAnchorElement, video: Video) {
+  const listParam = new URLSearchParams(location.search).get('list')
+  linkTo(el, listParam ? `/watch?v=${video.id}&list=${listParam}` : `/watch?v=${video.id}`)
+}
+
+function renderPlaylistStep(label: string, video: Video | undefined): HTMLElement | null {
+  if (!video) return null
+  const link = h('a', { class: 'df-icon-btn', 'aria-label': label, title: label }, icon('chevron'))
+  linkToPlaylistVideo(link, video)
+  return link
 }
 
 function renderPlaylistPanel() {
@@ -887,12 +916,17 @@ function renderPlaylistPanel() {
   const currentVideoId = playlistCurrentId ?? new URLSearchParams(location.search).get('v')
   const position = playlistVideos.findIndex((v) => v.id === currentVideoId)
   const header = h('div', { class: 'df-playlist-header' }, icon('playlists'),
-    h('span', { text: playlistTitle || 'Playlist' }))
-  if (position >= 0) header.append(h('span', { class: 'df-group-count', text: `${position + 1} / ${playlistVideos.length}${playlistToken ? '+' : ''}` }))
+    h('span', { class: 'df-playlist-title', text: playlistTitle || 'Playlist' }))
+  if (position >= 0) {
+    header.append(h('span', { class: 'df-group-count', text: `${playlistBefore + position + 1} / ${playlistTotal ?? `${playlistVideos.length}${playlistToken ? '+' : ''}`}` }),
+      h('div', { class: 'df-playlist-steps' },
+        renderPlaylistStep('Previous video', playlistVideos[position - 1]),
+        renderPlaylistStep('Next video', playlistVideos[position + 1])))
+  }
   playlistPanel.appendChild(header)
 
   playlistVideos.forEach((v, i) => {
-    playlistPanel!.appendChild(renderPlaylistItem(v, i, v.id === currentVideoId))
+    playlistPanel!.appendChild(renderPlaylistItem(v, playlistBefore + i, v.id === currentVideoId))
   })
 
   if (playlistToken) {
@@ -901,8 +935,13 @@ function renderPlaylistPanel() {
       if (!playlistToken || loadMore.disabled) return
       loadMore.disabled = true
       loadMore.textContent = 'Loading…'
-      const result = await fetchBrowseContinuation(playlistToken)
-      if (!result?.videos.length) {
+      const result = await fetchMorePlaylist(playlistToken)
+      if (!result) {
+        loadMore.disabled = false
+        loadMore.textContent = 'Couldn’t load more. Try again'
+        return
+      }
+      if (!result.videos.length) {
         // Nothing more to page through - say so rather than sitting on "Loading…".
         playlistToken = null
         loadMore.remove()
@@ -925,11 +964,25 @@ function renderPlaylistPanel() {
 
 async function loadPlaylistSidebar(playlistId: string, currentVideoId: string) {
   playlistCurrentId = currentVideoId
-  const result = await fetchPlaylistPage(playlistId)
-  if (!result || !playlistPanel?.isConnected) return
+  const own = extractPlaylistPanel()
+  fetchMorePlaylist = own ? fetchPlaylistPanelContinuation : fetchBrowseContinuation
+  const result = own ?? await fetchPlaylistPage(playlistId)
+  if (!playlistPanel?.isConnected) return
+  if (!result) {
+    playlistPanel.append(h('button', {
+      class: 'df-playlist-load-more', type: 'button', text: 'Couldn’t load this playlist. Try again',
+      onclick: () => {
+        renderPlaylistPanel()
+        loadPlaylistSidebar(playlistId, currentVideoId)
+      },
+    }))
+    return
+  }
   playlistVideos = result.videos
   playlistTitle = result.title
   playlistToken = result.token
+  playlistBefore = own?.before ?? 0
+  playlistTotal = own?.total ?? null
   renderPlaylistPanel()
 }
 
@@ -959,7 +1012,8 @@ function buildWatchPage(nav: NavigationState) {
   unsubWatchAppearance?.()
   unsubWatchAppearance = null
 
-  const pageError = extractPageError()
+  const videoError = extractVideoError()
+  const pageError = videoError ? null : extractPageError()
   if (pageError) {
     renderNotFound(pageError)
     return
@@ -972,18 +1026,22 @@ function buildWatchPage(nav: NavigationState) {
   const layout = h('div', { class: 'df-watch-layout' }, mainCol, side)
 
   const screen = h('div', { class: 'df-player-screen' })
-  mainCol.appendChild(h('div', { class: 'df-player' }, screen))
+  mainCol.appendChild(videoError
+    ? emptyState('info', 'This video can’t be played here', videoError)
+    : h('div', { class: 'df-player' }, screen))
 
-  movePlayerInto(screen)
+  if (!videoError) movePlayerInto(screen)
 
-  if (!movedPlayer) {
+  if (!videoError && !movedPlayer) {
     playerWatcher?.disconnect()
     playerWatcher = new MutationObserver(() => movePlayerInto(screen))
     playerWatcher.observe(document.documentElement, { childList: true, subtree: true })
     playerTimeout = window.setTimeout(() => {
-      stopWaitingForPlayer()
+      // The watcher stays on: a player that arrives later still replaces this.
       console.warn('[Dumbify] player not found after 10s; selectors:', PLAYER_SELECTORS.join(', '))
-      screen.appendChild(h('p', { class: 'df-play-label', text: 'This video isn’t available right now.' }))
+      screen.replaceChildren(h('div', { class: 'df-play-label' },
+        h('p', { role: 'status', text: 'Still loading this video.' }),
+        h('button', { class: 'df-btn', type: 'button', text: 'Try again', onclick: () => location.reload() })))
     }, 10000)
   }
 
@@ -1024,7 +1082,7 @@ function buildWatchPage(nav: NavigationState) {
   paintInitialLikeState(likeBtn)
   watchLikeState(likeBtn)
 
-  const saveBtn = h('button', { class: 'df-btn df-watch-action', type: 'button', 'aria-haspopup': 'dialog' }, icon('bookmark'), 'Save')
+  const saveBtn = h('button', { class: 'df-btn df-watch-action', type: 'button', 'aria-haspopup': 'dialog' }, icon('bookmark'), 'Save to…')
   saveBtn.onclick = () => toggleSavePicker(saveBtn, video.id)
   actions.appendChild(saveBtn)
 
@@ -1044,17 +1102,20 @@ function buildWatchPage(nav: NavigationState) {
     h('p', { class: 'df-watch-description-text' }, ...linkText(descriptionText || 'No description.', seekTo)),
   )
 
-  mainCol.appendChild(h('div', { class: 'df-watch-info' }, title, metaBar, description))
+  // A removed or private video comes without details: there is nothing to show or save.
+  const missing = !!videoError && !video.title
+  if (!missing) mainCol.appendChild(h('div', { class: 'df-watch-info' }, title, metaBar, description))
 
   if (hasPlaylist) {
     const panel = h('div', { class: 'df-playlist-panel' })
     playlistPanel = panel
     side.appendChild(panel)
     renderPlaylistPanel()
-    loadPlaylistSidebar(nav.playlistId!, video.id)
   }
 
   content.appendChild(layout)
+  if (hasPlaylist) loadPlaylistSidebar(nav.playlistId!, video.id)
+  if (missing) return
 
   // The page is built before the settings have been read, so the "open automatically"
   // choices wait for them rather than reading the defaults. Split fills its column when

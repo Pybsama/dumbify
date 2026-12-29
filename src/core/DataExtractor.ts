@@ -149,7 +149,7 @@ export function vidFromRenderer(r: any): Video | null {
   )?.thumbnailOverlayTimeStatusRenderer?.text?.simpleText
   return {
     id: r.videoId,
-    title: r.title?.runs?.[0]?.text ?? '',
+    title: extractText(r.title),
     channel: r.ownerText?.runs?.[0]?.text ?? r.shortBylineText?.runs?.[0]?.text ?? '',
     channelId: r.ownerText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId
       ?? r.shortBylineText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId ?? '',
@@ -925,7 +925,7 @@ function addToOptions(data: any): SavePlaylist[] {
 
 // Every playlist this video can be saved to - Watch later, Liked-style system lists and
 // the user's own - each with whether the video is already in it.
-export async function fetchSavePlaylists(videoId: string): Promise<SavePlaylist[]> {
+export async function fetchSavePlaylists(videoId: string): Promise<SavePlaylist[] | null> {
   const data = await callInnerTube('playlist/get_add_to_playlist', {
     videoIds: [videoId],
     excludeWatchLater: false,
@@ -937,7 +937,7 @@ export async function fetchSavePlaylists(videoId: string): Promise<SavePlaylist[
   // ponytail: the feed carries no saved-state, so the fallback picker shows every row
   // unchecked. Good enough to still save; drop it if get_add_to_playlist stays stable.
   const feed = await fetchUserPlaylists()
-  if (!feed?.length) return []
+  if (!feed?.length) return data && feed ? [] : null
   return [
     { id: 'WL', title: 'Watch later', saved: false },
     ...feed.map((p) => ({ id: p.id, title: p.title, saved: false })),
@@ -998,6 +998,38 @@ export async function fetchPlaylistPage(playlistId: string): Promise<PlaylistPag
   return { title, videos: extractFromData(d), token: extractContinuationToken(d) }
 }
 
+export interface PlaylistPanel extends PlaylistPageResult {
+  /** How many videos come before the first one here: a long list starts around the current one. */
+  before: number
+  /** Unknown for a mix, which has no end. */
+  total: number | null
+}
+
+function panelVideos(panel: any): { videos: Video[]; token: string | null } {
+  return {
+    videos: (panel?.contents ?? []).flatMap((c: any) => vidFromRenderer(c?.playlistPanelVideoRenderer) ?? []),
+    token: panel?.continuations?.[0]?.nextContinuationData?.continuation ?? null,
+  }
+}
+
+// The watch page carries its own playlist panel, centred on the current video. Mixes are
+// only listed here: they have no /playlist page. Checked against live YouTube, Dec 2026.
+export function extractPlaylistPanel(): PlaylistPanel | null {
+  const p = extractFromScripts('ytInitialData')?.contents?.twoColumnWatchNextResults?.playlist?.playlist
+  const { videos, token } = panelVideos(p)
+  if (!videos.length) return null
+  return {
+    title: extractText(p.title), videos, token,
+    before: (p.currentIndex ?? 0) - (p.localCurrentIndex ?? 0),
+    total: p.totalVideos ?? null,
+  }
+}
+
+export async function fetchPlaylistPanelContinuation(token: string): Promise<{ videos: Video[]; token: string | null } | null> {
+  const data = await callInnerTube('next', { continuation: token })
+  return data && panelVideos(data.continuationContents?.playlistPanelContinuation)
+}
+
 // Search pages page through the `search` endpoint, not `browse`, and hand their items
 // back under onResponseReceivedCommands. Without this, fetchContinuation ignored its
 // token and re-ran fetchSearchResults - i.e. re-fetched page one, whose items all
@@ -1029,21 +1061,22 @@ export async function extractPageVideosWithContinuation(): Promise<FeedPage | nu
   return data && { videos: extractFromData(data), token: extractContinuationToken(data) }
 }
 
-// YouTube serves a 200 for dead videos, playlists and channels and reports the
-// failure inside the page payload instead: playabilityStatus for /watch, an ERROR
-// alertRenderer for browse pages. Returns YouTube's own reason, or null if fine.
+/** Why YouTube won't play this video, in its own words, or null if it will. */
+export function extractVideoError(): string | null {
+  const ps = extractFromScripts('ytInitialPlayerResponse')?.playabilityStatus
+  if (!['ERROR', 'UNPLAYABLE', 'LOGIN_REQUIRED'].includes(ps?.status)) return null
+  return extractText(ps.reason) || extractText(ps.messages?.[0]) || 'This video is unavailable.'
+}
+
+// YouTube serves a 200 for dead playlists and channels and reports the failure inside
+// the page payload instead, as an ERROR alertRenderer. Returns YouTube's own reason, or
+// null if fine.
 export function extractPageError(): string | null {
   // A genuinely missing playlist/channel is a real HTTP 404 whose body is just an
   // iframe shell - no ytInitialData, so there is no alert to read, and the feed's
   // own fallbacks would happily render the home feed under the wrong heading.
   if (document.title === '404 Not Found' || document.querySelector('iframe[src*="/error?src=404"]')) {
     return 'This page could not be found on YouTube.'
-  }
-  const ps = location.pathname === '/watch'
-    ? extractFromScripts('ytInitialPlayerResponse')?.playabilityStatus
-    : null
-  if (ps && (ps.status === 'ERROR' || ps.status === 'UNPLAYABLE' || ps.status === 'LOGIN_REQUIRED')) {
-    return extractText(ps.reason) || extractText(ps.messages?.[0]) || 'This video is unavailable.'
   }
   const data = extractFromScripts('ytInitialData')
   for (const a of data?.alerts ?? []) {

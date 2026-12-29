@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { commentsPage, feedContinuation, homePage, playlistPage, sampleVideos, searchContinuation, searchPage, subscriptionsPage, watchPage } from './fixtures.mjs'
+import { commentsPage, feedContinuation, homePage, playlistPage, playlistPanel, sampleVideos, searchContinuation, searchPage, subscriptionsPage, watchPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -136,8 +136,8 @@ describe('reading view', { skip }, () => {
     await h.until(async () => (await top()) > 100, { what: 'Space to scroll' })
     await p.keyboard.press('Home')
     await h.until(async () => (await top()) === 0, { what: 'Home to scroll back' })
-    await p.keyboard.press('PageDown')
-    await h.until(async () => (await top()) > 100, { what: 'Page Down to scroll' })
+    // Pressed again if need be: one sent while Home is still settling is dropped.
+    await h.until(async () => { await p.keyboard.press('PageDown'); return (await top()) > 100 }, { what: 'Page Down to scroll' })
     assert.equal(await p.locator('.df-sheet').evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
   })
 
@@ -1353,4 +1353,207 @@ test('watch page: fullscreen is the video, not the page around it', { skip }, as
     await p.evaluate(() => document.exitFullscreen())
     await h.until(async () => (await full()) === null, { what: 'leaving fullscreen' })
   }
+})
+
+describe('watch page: player, playlist and Save menu', { skip }, () => {
+  let h
+  before(async () => { h = await launch({ viewport: { width: 1366, height: 657 } }) })
+  after(async () => { await h?.close() })
+  beforeEach(async () => {
+    for (const p of h.context.pages()) await p.close()
+    await h.setSettings(V2)
+  })
+
+  // Opens a watch page made by the fixture, with `api(endpoint, body)` answering InnerTube:
+  // an object is the reply, anything falsy a failed request.
+  async function watch(options = {}, { list = '', video = sampleVideos()[0], api = () => null } = {}) {
+    const p = await h.context.newPage()
+    await p.route('**/watch?**', (r) => r.fulfill({ contentType: 'text/html', body: watchPage(video, options) }))
+    await p.route('**/youtubei/**', (r) => {
+      const reply = api(new URL(r.request().url()).pathname.replace('/youtubei/v1/', ''), r.request().postDataJSON())
+      return reply ? r.fulfill({ json: reply }) : r.fulfill({ status: 500, body: '' })
+    })
+    await p.goto(`https://www.youtube.com/watch?v=${video.id}${list && `&list=${list}`}`)
+    await p.waitForSelector('.df-watch-layout, .df-404')
+    return p
+  }
+
+  test('a mix lists its videos, from the watch page itself', async () => {
+    const videos = sampleVideos(25)
+    const p = await watch({ panel: playlistPanel({ videos, title: 'Mix - Joinery', endless: true }) }, { list: 'RDvid00000000' })
+    await h.until(async () => (await p.locator('.df-playlist-item').count()) === 25, { what: 'the mix', timeout: 3000 })
+    assert.match(await p.locator('.df-playlist-header').textContent(), /^Mix - Joinery1 \/ 25$/)
+    assert.equal(await p.locator('.df-playlist-item-title').nth(3).textContent(), videos[3].title)
+  })
+
+  test('far into a long playlist the panel keeps your place, and loads on from there', async () => {
+    const videos = sampleVideos(200)
+    let up = false
+    const p = await watch({ panel: playlistPanel({ videos: videos.slice(130, 180), before: 130, current: 20, total: 446, token: 'panel-two' }) }, {
+      list: 'PLe2e', video: videos[150],
+      api: (endpoint, body) => up && endpoint === 'next' && body.continuation === 'panel-two' && {
+        continuationContents: { playlistPanelContinuation: playlistPanel({ videos: videos.slice(180), before: 180, current: -1 }) },
+      },
+    })
+    await p.locator('.df-playlist-item--current').waitFor({ timeout: 3000 })
+    assert.equal(await p.locator('.df-group-count').textContent(), '151 / 446')
+    assert.equal(await p.locator('.df-playlist-item-num').first().textContent(), '131')
+    const more = p.locator('.df-playlist-load-more')
+    await more.click()
+    await p.getByRole('button', { name: 'Couldn’t load more. Try again' }).waitFor({ timeout: 5000 })
+    up = true
+    await more.click()
+    await h.until(async () => (await p.locator('.df-playlist-item').count()) === 70, { what: 'the next videos' })
+    assert.equal(await p.locator('.df-playlist-item-num').last().textContent(), '200')
+    assert.equal(await more.count(), 0)
+  })
+
+  test('the playlist panel opens at the current video in every layout', async () => {
+    const videos = sampleVideos(40)
+    for (const watchLayout of ['classic', 'theater', 'split']) {
+      await h.setSettings({ ...V2, watchLayout })
+      const p = await watch({ panel: playlistPanel({ videos, current: 5 }) }, { list: 'PLe2e', video: videos[5] })
+      const inside = () => p.evaluate(() => {
+        const item = document.querySelector('.df-playlist-item--current')?.getBoundingClientRect()
+        const panel = document.querySelector('.df-playlist-panel').getBoundingClientRect()
+        return !!item && item.top >= panel.top && item.bottom <= panel.bottom
+      })
+      await h.until(inside, { what: `the current video in view in ${watchLayout}`, timeout: 3000 })
+    }
+  })
+
+  test('Next and Previous sit in the playlist heading', async () => {
+    const videos = sampleVideos(3)
+    const steps = async (current) => {
+      const p = await watch({ panel: playlistPanel({ videos, current }) }, { list: 'PLe2e', video: videos[current] })
+      await p.locator('.df-playlist-item--current').waitFor()
+      return Promise.all(['Previous video', 'Next video'].map(async (name) => {
+        const link = p.locator('.df-playlist-header').getByRole('link', { name })
+        return (await link.count()) ? link.getAttribute('href') : null
+      }))
+    }
+    const to = (i) => `/watch?v=${videos[i].id}&list=PLe2e`
+    assert.deepEqual(await steps(0), [null, to(1)])
+    assert.deepEqual(await steps(1), [to(0), to(2)])
+    assert.deepEqual(await steps(2), [to(1), null])
+  })
+
+  const SAVE_OPTIONS = { contents: ['Watch later', 'Woodwork', 'Trams'].map((title, i) => ({
+    playlistAddToOptionRenderer: { playlistId: `PL${i}`, title: { simpleText: title }, containsSelectedVideos: i ? 'NONE' : 'ALL' },
+  })) }
+  const saveApi = (endpoint) => endpoint === 'playlist/get_add_to_playlist' && SAVE_OPTIONS
+  const saveButton = (p) => p.locator('.df-watch-actions > button', { hasText: 'Save' })
+
+  test('the Save menu is in view when it opens on a laptop-sized screen', async () => {
+    const p = await watch({}, { api: saveApi })
+    // Until the player is in, the button sits higher up the page.
+    await p.waitForSelector('.df-native-player')
+    await h.until(() => saveButton(p).evaluate((el) => el.getBoundingClientRect().bottom > innerHeight - 130), { what: 'the button near the bottom edge' })
+    await saveButton(p).click()
+    await p.locator('.df-save-create-open').waitFor()
+    const inView = (sel) => p.locator(sel).evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)
+    assert.ok(await inView('.df-save-picker'))
+    await p.locator('.df-save-create-open').click()
+    assert.ok(await inView('.df-save-create-submit'))
+  })
+
+  test('Escape in the Save menu hands focus back to the Save button', async () => {
+    const p = await watch({}, { api: saveApi })
+    await saveButton(p).click()
+    await p.locator('.df-save-row').first().focus()
+    await p.keyboard.press('Escape')
+    assert.equal(await p.locator('.df-save-picker').count(), 0)
+    assert.ok(await saveButton(p).evaluate((el) => el === document.activeElement))
+  })
+
+  test('a Save menu that fails to load says so, and tries again', async () => {
+    let up = false
+    const p = await watch({}, { api: (endpoint) => up && saveApi(endpoint) })
+    await saveButton(p).click()
+    await p.locator('.df-save-picker-status', { hasText: 'Couldn’t load your playlists.' }).waitFor({ timeout: 5000 })
+    up = true
+    await p.locator('.df-save-picker').getByRole('button', { name: 'Try again' }).click()
+    await p.locator('.df-save-row', { hasText: 'Woodwork' }).waitFor()
+    assert.ok(await p.locator('.df-save-row').first().evaluate((el) => el === document.activeElement))
+  })
+
+  test('the Save button keeps its label, and a failed save is said in words', async () => {
+    const p = await watch({}, { api: saveApi })
+    await saveButton(p).click()
+    const row = p.locator('.df-save-row', { hasText: 'Woodwork' })
+    await row.click()
+    await p.locator('.df-toast', { hasText: 'Couldn’t save to Woodwork' }).waitFor({ timeout: 5000 })
+    assert.equal(await row.getAttribute('aria-checked'), 'false')
+    assert.equal(await saveButton(p).textContent(), 'Save to…')
+  })
+
+  test('a player that takes more than 10 seconds still appears', async () => {
+    const p = await watch({ player: false })
+    await p.getByText('Still loading this video.').waitFor({ timeout: 14000 })
+    assert.ok(await p.getByRole('button', { name: 'Try again' }).isVisible())
+    await p.evaluate(() => document.querySelector('ytd-app')
+      .insertAdjacentHTML('beforeend', '<div id="movie_player" class="html5-video-player"><video></video></div>'))
+    await p.waitForSelector('.df-player-screen > .df-native-player')
+    assert.equal(await p.getByText('Still loading this video.').count(), 0)
+  })
+
+  test('a video YouTube will not play says why, and keeps its details and playlist', async () => {
+    const videos = sampleVideos(5)
+    const reason = 'Join this channel to get access to members-only content'
+    const p = await watch({ playability: { status: 'UNPLAYABLE', reason: { simpleText: reason } }, panel: playlistPanel({ videos, current: 1 }) },
+      { list: 'PLe2e', video: videos[1] })
+    assert.equal(await p.locator('.df-empty-title').textContent(), 'This video can’t be played here')
+    assert.ok(await p.getByText(reason).isVisible())
+    assert.equal(await p.locator('.df-watch-title').textContent(), videos[1].title)
+    assert.equal(await p.locator('.df-watch-channel-name').textContent(), videos[1].channel)
+    assert.equal(await p.locator('.df-playlist-panel').count(), 1)
+    assert.equal(await p.locator('.df-404, .df-native-player').count(), 0)
+  })
+
+  test('a private or removed video in a playlist still leaves a way on', async () => {
+    const videos = sampleVideos(3)
+    const p = await watch({ playability: { status: 'LOGIN_REQUIRED', reason: { simpleText: 'Private video' } }, details: false, panel: playlistPanel({ videos, current: 1 }) },
+      { list: 'PLe2e', video: videos[1] })
+    assert.ok(await p.getByText('Private video').isVisible())
+    assert.equal(await p.locator('a.df-playlist-item[href]').count(), 2)
+    assert.equal(await p.locator('.df-watch-info, .df-comments').count(), 0)
+  })
+
+  test('a finished video stays put, unless a playlist has another one', async () => {
+    const videos = sampleVideos(3)
+    // What YouTube's player sets off when its countdown runs out; the app then loads the video.
+    const moves = async (options, where, ask) => {
+      const p = await watch(options, where)
+      await p.waitForSelector('.df-native-player')
+      await p.evaluate((asked) => {
+        window.moved = false
+        const app = document.querySelector('ytd-app')
+        app.addEventListener('yt-navigate', () => { window.moved = true })
+        const go = () => app.dispatchEvent(new CustomEvent('yt-navigate', { bubbles: true }))
+        if (asked) document.addEventListener('keydown', go)
+        else go()
+      }, !!ask)
+      if (ask) await p.keyboard.press('Shift+N')
+      return p.evaluate(() => window.moved)
+    }
+    const inList = (current) => [{ panel: playlistPanel({ videos, current }) }, { list: 'PLe2e', video: videos[current] }]
+    const [alone, asked, next, last] = await Promise.all([moves(), moves({}, {}, true), moves(...inList(0)), moves(...inList(2))])
+    assert.deepEqual({ alone, asked, next, last }, { alone: false, asked: true, next: true, last: false })
+  })
+
+  test('nothing is laid over the end of a video', async () => {
+    const p = await watch()
+    await p.waitForSelector('.df-native-player')
+    const shown = await p.evaluate(() => {
+      const player = document.getElementById('movie_player')
+      // The player itself carries state classes with the same words in them.
+      player.classList.add('ytp-autonav-endscreen-cancelled-state', 'ytp-fullscreen-grid-active')
+      return ['ytp-ce-element ytp-ce-video', 'html5-endscreen videowall-endscreen', 'ytp-autonav-endscreen-countdown-overlay',
+        'ytp-fullscreen-grid', 'ytp-modern-videowall-still', 'ytp-upnext', 'ytp-chrome-bottom'].filter((name) => {
+        player.insertAdjacentHTML('beforeend', `<div class="${name}" style="display:block">x</div>`)
+        return player.lastElementChild.getClientRects().length > 0
+      })
+    })
+    assert.deepEqual(shown, ['ytp-chrome-bottom'])
+  })
 })
