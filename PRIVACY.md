@@ -1,7 +1,7 @@
 # Privacy Policy for Dumbify
 
 **Effective date:** September 2, 2026
-**Last updated:** October 10, 2026
+**Last updated:** December 29, 2026
 
 This Privacy Policy describes how the Dumbify browser extension ("Dumbify", "the
 extension") handles information. Please read it before installing or using the
@@ -50,6 +50,12 @@ So that pages open in your theme without a flash of the default one, Dumbify als
 keeps a small copy of the resulting colours and layout names in the browser's
 local storage for `youtube.com`, and for the extension's own pages. This copy
 contains no wallpaper and nothing about you or your use of YouTube.
+
+So that Back returns you to the list you left, Dumbify keeps the lists you recently
+opened in a tab - the videos, channels and playlists shown, your place in them, and
+YouTube's identifier for the signed-in account, so that no other account is shown
+them - in that tab's session storage for `youtube.com`. The browser deletes this
+when the tab is closed.
 
 This information remains on your device. It is not transmitted to us or to any
 third party, is not synchronised across your devices, and is not accessible to
