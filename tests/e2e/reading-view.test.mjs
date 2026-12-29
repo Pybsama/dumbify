@@ -525,6 +525,97 @@ describe('reading view', { skip }, () => {
     assert.equal(await foot.isVisible(), false)
   })
 
+  // Opens the nth row shown and comes Back, by which time YouTube would send other videos.
+  async function openAndGoBack(p, path, n, returnBody = homePage(sampleVideos(40).slice(35))) {
+    const rows = p.locator('#df-feed .df-item-row:not(.df-skeleton):visible')
+    const row = rows.nth(n)
+    await row.scrollIntoViewIfNeeded()
+    const place = () => p.evaluate(() => ({
+      titles: [...document.querySelectorAll('#df-feed .df-item-title')].map((el) => el.textContent),
+      scroll: document.querySelector('.df-sheet').scrollTop,
+    }))
+    const before = await place()
+    await Promise.all([p.waitForURL(/\/watch|\/playlist\?/), row.click()])
+    await p.route(`https://www.youtube.com${path}`, (r) => r.fulfill({ contentType: 'text/html', body: returnBody }))
+    await p.goBack()
+    await rows.first().waitFor()
+    const after = await place()
+    // The browser rounds a position between two pixels either way.
+    if (Math.abs(after.scroll - before.scroll) <= 1) after.scroll = before.scroll
+    return { before, after }
+  }
+
+  test('Back returns to the same list, at the same place, and it can go on from there', async () => {
+    const p = await h.context.newPage()
+    p.setDefaultTimeout(5000)
+    const videos = sampleVideos(60).map((v, i) => ({ ...v, title: `Video ${i}` }))
+    const asked = []
+    await p.route('https://www.youtube.com/', (r) => r.fulfill({ contentType: 'text/html', body: homePage(videos.slice(0, 20), 'page-two') }))
+    await p.route('**/youtubei/**', (r) => {
+      const { continuation } = r.request().postDataJSON()
+      asked.push(continuation)
+      return r.fulfill({ json: continuation === 'page-two' ? feedContinuation(videos.slice(20, 40), 'page-three') : feedContinuation(videos.slice(40)) })
+    })
+    await p.goto('https://www.youtube.com/')
+    const rows = p.locator('#df-feed .df-item-row:not(.df-skeleton)')
+    await rows.nth(19).waitFor()
+    await rows.nth(19).scrollIntoViewIfNeeded()
+    await rows.nth(39).waitFor()
+    const { before, after } = await openAndGoBack(p, '/', 24)
+    assert.ok(before.scroll > 0)
+    assert.deepEqual(after, before)
+    await p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await rows.nth(59).waitFor()
+    assert.deepEqual(asked, ['page-two', 'page-three'])
+
+    // Another visit to the same address is a new list, and so is a reload.
+    await p.goto('https://www.youtube.com/watch?v=vid00000001')
+    await p.goto('https://www.youtube.com/')
+    await rows.first().waitFor()
+    assert.equal(await rows.count(), 5)
+    await p.goBack()
+    await p.goBack()
+    await rows.nth(59).waitFor()
+    await p.reload()
+    await rows.first().waitFor()
+    assert.equal(await rows.count(), 5)
+  })
+
+  test('Back keeps the filter, the channel tab and an open Shorts bundle', async () => {
+    const p = await h.context.newPage()
+    p.setDefaultTimeout(5000)
+    await p.goto('https://www.youtube.com/feed/subscriptions')
+    await p.getByRole('button', { name: 'Yesterday', exact: true }).click()
+    let trip = await openAndGoBack(p, '/feed/subscriptions', 1)
+    assert.equal(await p.locator('.df-chip.df-active').textContent(), 'Yesterday')
+    assert.deepEqual(trip.after, trip.before)
+
+    await p.goto('https://www.youtube.com/channel/UCworkshopnotes000000001/videos')
+    await p.unrouteAll()
+    await p.route('**/channel/**', (r) => r.fulfill({ contentType: 'text/html', body: homePage() }))
+    await p.reload()
+    await p.getByRole('tab', { name: 'Popular' }).click()
+    trip = await openAndGoBack(p, '/channel/UCworkshopnotes000000001/videos', 3)
+    assert.equal(await p.locator('.df-tab[aria-selected="true"]').textContent(), 'Popular')
+    assert.deepEqual(trip.after, trip.before)
+
+    await p.goto('https://www.youtube.com/feed/history')
+    await p.locator('.df-shorts-summary').first().click()
+    trip = await openAndGoBack(p, '/feed/history', 3)
+    assert.equal(await p.locator('.df-shorts-bundle[open]').count(), 1)
+    assert.deepEqual(trip.after, trip.before)
+  })
+
+  test('Back never shows a list that belongs to another account', async () => {
+    const p = await h.context.newPage()
+    p.setDefaultTimeout(5000)
+    await p.goto('https://www.youtube.com/')
+    await p.waitForSelector('#df-feed .df-item-row:not(.df-skeleton)')
+    const body = homePage(sampleVideos(4)).replace('user-1||', 'user-2||')
+    const { after } = await openAndGoBack(p, '/', 6, body)
+    assert.equal(after.titles.length, 4)
+  })
+
   test('watch page: split layout puts comments beside the video', async () => {
     await h.setSettings({ ...V2, watchLayout: 'split' })
     const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-watch-title' })

@@ -1441,6 +1441,12 @@ export function extractLikeStatus(): 'LIKE' | 'DISLIKE' | 'INDIFFERENT' | null {
   return status === 'LIKE' || status === 'DISLIKE' || status === 'INDIFFERENT' ? status : null
 }
 
+/** Whose page this is, brand channel included, or null when YouTube doesn't say. */
+export function accountId(): string | null {
+  return tryFindYTCfg()?.DATASYNC_ID
+    ?? extractFromScripts('ytInitialData')?.responseContext?.mainAppWebResponseContext?.datasyncId ?? null
+}
+
 // Signed-out check: ytcfg carries LOGGED_IN. Fail open when ytcfg is missing
 // (some error pages have none) rather than locking a signed-in user out.
 export function isSignedIn(): boolean {

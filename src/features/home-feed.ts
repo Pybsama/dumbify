@@ -1,7 +1,8 @@
 import type { Feature, NavigationState, Video, Channel, Route } from '../types'
 import { content, renderNotFound, sheet, onAppearance, emptyState, failedState, showToast } from '../core/UIEngine'
-import { extractPageError, extractPageVideosWithContinuation, fetchFreshData, fetchBrowseContinuation, fetchSearchContinuation, fetchSearchResults, fetchChannelPage, fetchChannelPlaylists, fetchUserPlaylists, fetchPlaylistPage, setChannelSubscription } from '../core/DataExtractor'
+import { accountId, extractPageError, extractPageVideosWithContinuation, fetchFreshData, fetchBrowseContinuation, fetchSearchContinuation, fetchSearchResults, fetchChannelPage, fetchChannelPlaylists, fetchUserPlaylists, fetchPlaylistPage, setChannelSubscription } from '../core/DataExtractor'
 import type { FeedPage, SearchItem, PlaylistItem } from '../core/DataExtractor'
+import { savedList, saveList, type SavedList } from '../core/last-list'
 import { navigateTo, linkTo } from '../core/PageManager'
 import { wantsNewTab } from '../core/links'
 import { h, avatar } from '../ui/dom'
@@ -441,6 +442,8 @@ export const homeFeedFeature: Feature = {
     const foot = h('div', { class: 'df-list-foot', role: 'status' })
     content.append(head, list, foot)
 
+    // Everything loaded so far, but for the token: that moves on with each page.
+    let page: FeedPage | null = null
     let continuationToken: string | null = null
     let cancelled = false
     let loadingMore = false
@@ -451,7 +454,6 @@ export const homeFeedFeature: Feature = {
     let aboutEl: HTMLElement | null = null
     let tabsEl: HTMLElement | null = null
     let currentTab = 'videos'
-    let playlists: Promise<PlaylistItem[] | null> | null = null
     let historyBucket: string | null = null
     let historyGroup: HTMLElement | null = null
     let historyCount: HTMLElement | null = null
@@ -645,12 +647,12 @@ export const homeFeedFeature: Feature = {
     }
 
     async function loadPlaylists() {
-      list.replaceChildren(skeletonRows(5))
-      playlists ??= fetchChannelPlaylists(nav.channelId ?? '').catch(() => null)
-      const items = await playlists
-      if (!items) playlists = null
-      if (cancelled || currentTab !== 'playlists') return
-      if (items) renderPlaylists(items)
+      if (page && !page.playlists) {
+        list.replaceChildren(skeletonRows(5))
+        page.playlists = await fetchChannelPlaylists(nav.channelId ?? '').catch(() => null) ?? undefined
+        if (cancelled || currentTab !== 'playlists') return
+      }
+      if (page?.playlists) renderPlaylists(page.playlists)
       else list.replaceChildren(failedState(loadPlaylists))
     }
 
@@ -714,6 +716,8 @@ export const homeFeedFeature: Feature = {
         return
       }
       loadingMore = false
+      page?.videos.push(...result.videos)
+      page?.items?.push(...result.items ?? [])
       const added = result.items ? appendSearchItems(result.items) : appendVideos(result.videos)
       // A fetch that yields nothing new means we are at the end of what this route
       // can page through. Stop, rather than letting the unchanged page height keep
@@ -733,21 +737,40 @@ export const homeFeedFeature: Feature = {
       void loadMore()
     }
 
-    const showFailed = () => list.replaceChildren(failedState(load))
+    const showFailed = () => list.replaceChildren(failedState(() => load(null)))
 
-    const load = () => { doLoad().catch(() => { if (!cancelled) showFailed() }) }
+    const load = (saved: SavedList | null) => {
+      doLoad(saved).then(() => { if (saved) putBack(saved) }).catch(() => { if (!cancelled) showFailed() })
+    }
 
-    async function doLoad() {
-      list.setAttribute('aria-busy', 'true')
-      list.replaceChildren(skeletonRows())
-      const page = await fetchPage(nav).catch(() => null)
+    function putBack({ view, open, scroll }: SavedList) {
+      [...content.querySelectorAll<HTMLElement>('.df-chip, .df-tab')].find((el) => el.textContent === view)?.click()
+      list.querySelectorAll('details').forEach((box, i) => { box.open = open[i] })
+      sc.scrollTop = scroll
+    }
+
+    const onLeave = () => {
+      if (page) saveList(accountId(), {
+        page: { ...page, token: continuationToken },
+        view: content.querySelector('.df-chip.df-active, .df-tab.df-active')?.textContent ?? '',
+        open: [...list.querySelectorAll('details')].map((box) => box.open),
+        scroll: sc.scrollTop,
+      })
+    }
+
+    async function doLoad(saved: SavedList | null) {
+      if (!saved) {
+        list.setAttribute('aria-busy', 'true')
+        list.replaceChildren(skeletonRows())
+      }
+      page = saved ? saved.page : await fetchPage(nav).catch(() => null)
       if (cancelled) return
       list.removeAttribute('aria-busy')
       list.replaceChildren()
       if (!page) return showFailed()
       continuationToken = page.token
-      if (page.playlists) {
-        renderPlaylists(page.playlists)
+      if (nav.route === 'playlists') {
+        renderPlaylists(page.playlists ?? [])
         return
       }
       if (nav.route === 'channel') {
@@ -783,15 +806,17 @@ export const homeFeedFeature: Feature = {
     }
 
     sc.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pagehide', onLeave)
     // A layout switch (list to cards, say) changes how tall the page is.
     const offAppearance = onAppearance(fillWindow)
     stopFeed = () => {
       cancelled = true
       sc.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', onLeave)
       offAppearance()
     }
 
-    load()
+    load(savedList(accountId()))
   },
 
   unmount() {

@@ -72,6 +72,7 @@ function videoRenderer(v) {
 const YTCFG = {
   INNERTUBE_API_KEY: 'e2e-test-key',
   LOGGED_IN: true,
+  DATASYNC_ID: 'user-1||',
   INNERTUBE_CLIENT_NAME: 'WEB',
   INNERTUBE_CLIENT_VERSION: '2.20260901.00.00',
   INNERTUBE_CONTEXT: { client: { clientName: 'WEB', clientVersion: '2.20260901.00.00', hl: 'en', gl: 'US' } },
