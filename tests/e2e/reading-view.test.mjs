@@ -476,6 +476,7 @@ describe('reading view', { skip }, () => {
     await p.fill('.df-comment-composer textarea', 'A long comment')
     await p.click('.df-comment-composer button')
     await p.waitForSelector('text=Couldn’t post')
+    assert.deepEqual(await text('.df-comments [role="status"]'), ['Couldn’t post'])
     assert.equal(await p.inputValue('.df-comment-composer textarea'), 'A long comment')
     // Closing the comments, or the box itself, keeps it as well.
     for (const again of [p.locator('.df-comments-btn'), thread(p, 0).locator('.df-comment-actions button').last()]) {
@@ -499,6 +500,7 @@ describe('reading view', { skip }, () => {
     await p.keyboard.type('I agree')
     await p.keyboard.press('Control+Enter')
     await p.waitForSelector('.df-comment-reply >> nth=1')
+    assert.deepEqual(await text('.df-comments [role="status"]'), ['Reply posted'])
     assert.deepEqual(await text('.df-comment-replies .df-comment-text'), ['I agree', 'A reply'])
     assert.match(await focused(p), /A reply/)
     assert.equal(await p.locator('.df-comment-reply-box').count(), 0)
@@ -544,6 +546,7 @@ describe('reading view', { skip }, () => {
     await p.fill('.df-comment-composer textarea', 'Mine')
     await p.click('.df-comment-composer button')
     await p.waitForSelector('text=Posted')
+    assert.deepEqual(await text('.df-comments [role="status"]'), ['Comment posted'])
     assert.deepEqual(await text('.df-comment-text'), ['Mine', ...FIVE.map((c) => c.text)])
     assert.equal(await p.inputValue('.df-comment-composer textarea'), '')
   })

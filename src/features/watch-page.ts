@@ -108,7 +108,7 @@ function pager(
     btn.hidden = false
     btn.textContent = page ? `More ${noun}` : 'Try again'
     note.textContent = page ? '' : `Couldn’t load ${noun}.`
-    if (!page) return
+    if (!page) return announce(note.textContent)
     const { token } = page
     next = token ? () => fetchMoreComments(token) : null
     const added = add(page)
@@ -603,8 +603,15 @@ function paintCommentLike(btn: HTMLButtonElement, c: CommentItem) {
   btn.replaceChildren(icon('thumb'), count || (c.liked ? 'Liked' : 'Like'))
 }
 
+// One line for screen readers, on the page before it changes: most don't read out a status
+// that arrives together with its text.
+function announce(message: string) {
+  commentsSection?.querySelector('[role="status"]')?.replaceChildren(h('span', { text: message }))
+}
+
 function showCommentNotice(anchor: HTMLElement, message: string) {
-  const note = h('span', { class: 'df-comment-notice', role: 'status', text: message })
+  announce(message)
+  const note = h('span', { class: 'df-comment-notice', text: message })
   anchor.insertAdjacentElement('afterend', note)
   window.setTimeout(() => note.remove(), 2500)
 }
@@ -675,6 +682,7 @@ function toggleReplyBox(c: CommentItem, host: HTMLElement, replyBtn: HTMLButtonE
       if (box.contains(document.activeElement)) replyBtn.focus()
       box.remove()
       onPosted(text)
+      announce('Reply posted')
     } else {
       input.readOnly = false
       submit.disabled = false
@@ -766,6 +774,7 @@ function buildCommentsSection(): HTMLElement {
       list.prepend(renderCommentItem(localComment('You', text)))
     }
     postBtn.textContent = r === 'ok' ? 'Posted' : r === 'signin' ? 'Sign in to post' : 'Couldn’t post'
+    announce(r === 'ok' ? 'Comment posted' : postBtn.textContent)
     window.setTimeout(() => {
       postBtn.disabled = false
       postBtn.textContent = 'Post'
@@ -792,6 +801,7 @@ function buildCommentsSection(): HTMLElement {
   const section = h('section', { class: 'df-comments', 'aria-label': 'Comments' },
     h('h2', { class: 'df-comments-title', text: 'Comments' }),
     composer,
+    h('p', { class: 'df-sr-only', role: 'status' }),
     list,
   )
   load()
