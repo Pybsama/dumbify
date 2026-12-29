@@ -1102,10 +1102,13 @@ describe('reading view', { skip }, () => {
   test('a popped-out player is left to YouTube', async () => {
     // Pop-out extensions open /embed/<id> in a window of its own; the reading view took
     // it over and sent it to the home page (#68).
-    const p = await h.youtube('/embed/vid00000000', { waitFor: '#movie_player' })
-    await p.waitForTimeout(500)
-    assert.equal(new URL(p.url()).pathname, '/embed/vid00000000')
-    assert.equal(await p.locator('#dumbify-root').count(), 0)
+    for (const path of ['/embed/vid00000000', '/watch_popup?v=vid00000000']) {
+      const p = await h.youtube(path, { waitFor: '#movie_player' })
+      await p.waitForTimeout(500)
+      assert.ok(p.url().endsWith(path))
+      assert.equal(await p.locator('#dumbify-root').count(), 0)
+      await p.close()
+    }
   })
 
   test('watch page: in split, the comments keep their distance from the playlist', async () => {
@@ -1761,10 +1764,11 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
       return p.evaluate(() => window.moved)
     }
     const inList = (current) => [{ panel: playlistPanel({ videos, current }) }, { list: 'PLe2e', video: videos[current] }]
-    const [alone, asked, typing, next, last] = await Promise.all([
-      moves(), moves({}, {}, true), moves({}, {}, true, '.df-search-input'), moves(...inList(0)), moves(...inList(2)),
+    const [alone, asked, typing, next, last, unreadable] = await Promise.all([
+      moves(), moves({}, {}, true), moves({}, {}, true, '.df-search-input'), moves(...inList(0)), moves(...inList(2)), moves({}, { list: 'RDe2e' }),
     ])
-    assert.deepEqual({ alone, asked, typing, next, last }, { alone: false, asked: true, typing: false, next: true, last: false })
+    assert.deepEqual({ alone, asked, typing, next, last, unreadable },
+      { alone: false, asked: true, typing: false, next: true, last: false, unreadable: false })
   })
 
   test('nothing is laid over the end of a video', async () => {

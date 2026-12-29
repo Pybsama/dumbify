@@ -70,7 +70,7 @@ No Dumbify account, no server, no analytics, no ads. Your settings stay on your 
 
 ## How it works
 
-Dumbify doesn't scrape the rendered page or replace YouTube's backend. On page load it reads the same `ytInitialData` / `ytInitialPlayerResponse` JSON YouTube itself uses to render, and calls the same InnerTube API YouTube's own frontend calls for pagination, subscribing and posting comments. Everything hits YouTube's real endpoints with your real session: no shadow account, no separate write path, and no data leaves your browser.
+Dumbify doesn't scrape the rendered page or replace YouTube's backend. On page load it reads the same `ytInitialData` / `ytInitialPlayerResponse` JSON YouTube itself uses to render, and calls the same InnerTube API YouTube's own frontend calls for pagination, subscribing and posting comments. Everything hits YouTube's real endpoints with your real session: no shadow account, no separate write path, and nothing is sent anywhere but YouTube.
 
 Built with TypeScript and Vite (via [`@crxjs/vite-plugin`](https://crxjs.dev/vite-plugin)), Manifest V3 and hand-written CSS. No UI framework and no runtime dependencies, just plain DOM.
 

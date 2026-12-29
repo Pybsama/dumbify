@@ -16,8 +16,8 @@ export default defineManifest(({ mode }) => {
     content_scripts: [
       {
         matches: ['https://www.youtube.com/*'],
-        // The bare player, which pop-out extensions open in a window of its own.
-        exclude_matches: ['https://www.youtube.com/embed/*'],
+        // The bare players, which pop-out extensions open in a window of their own.
+        exclude_matches: ['https://www.youtube.com/embed/*', 'https://www.youtube.com/watch_popup*'],
         // .iife: one file that runs at once. A module is imported a moment later, by when
         // YouTube's own scripts can be running.
         js: ['src/content.iife.ts'],

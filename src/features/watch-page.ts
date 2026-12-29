@@ -496,7 +496,7 @@ function bindStayPut(signal: AbortSignal) {
     if (e.timeStamp - asked < 500) return
     if (new URLSearchParams(location.search).has('list')) {
       const at = playlistVideos.findIndex((v) => v.id === playlistCurrentId)
-      if (!playlistVideos.length || playlistVideos[at + 1] || playlistToken) return
+      if (playlistVideos[at + 1] || playlistToken) return
     }
     e.stopImmediatePropagation()
   }, { capture: true, signal })

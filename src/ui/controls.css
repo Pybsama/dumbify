@@ -827,6 +827,7 @@ input {
   }
 
   .seg-opt input:checked + .seg-face,
+  .font-option input:checked + .font-option-face,
   .chip-btn[aria-pressed="true"],
   .check-chip input:checked + .check-chip-face {
     border: 2px solid Highlight;

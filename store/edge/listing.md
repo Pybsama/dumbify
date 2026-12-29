@@ -46,9 +46,10 @@ Name and short description come from the manifest and are read-only in Partner C
 **Are you using remote code?** No, I am not using remote code.
 
 **Data usage**: check none of the data types. Dumbify has no server and sends nothing to the
-developer; requests it makes (subscribe, like, comment) go to YouTube itself, on the user's
-action. Then tick all three certifications. Keep this consistent with the Chrome Web Store
-privacy tab.
+developer. The requests it makes go to YouTube itself: pages, lists and comments (a page may be
+fetched when the pointer rests on its link), and subscribing, liking, saving or commenting when
+the user asks. Then tick all three certifications. Keep this consistent with the Chrome Web
+Store privacy tab.
 
 **Privacy policy URL**: `https://github.com/ednrb/dumbify/blob/main/PRIVACY.md`
 (push the updated, browser-neutral PRIVACY.md to main first).

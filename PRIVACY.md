@@ -39,8 +39,9 @@ Dumbify stores your display preferences locally on your device using the browser
 extension storage API (`chrome.storage.local`). These preferences comprise: the
 on/off switch; theme, mode and accent colour; font, text size, line spacing and
 text colours; layout choices (feed layout, page width, sidebar, density, corners,
-which video details are shown, watch-page layout); wallpaper settings; and the
-wallpapers you upload - up to six images, animations or videos, each kept as you
+which video details and row numbers are shown, watch-page layout, whether the
+description and comments open by themselves); the keyboard shortcuts switch;
+wallpaper settings; and the wallpapers you upload - up to six images, animations or videos, each kept as you
 picked it (still images are resized and re-compressed first) with a small
 thumbnail and its main colours. Deleting an upload from the wallpaper gallery
 removes it from storage; resetting your settings leaves your uploads in the
@@ -48,14 +49,17 @@ gallery until you delete them.
 
 So that pages open in your theme without a flash of the default one, Dumbify also
 keeps a small copy of the resulting colours and layout names in the browser's
-local storage for `youtube.com`, and for the extension's own pages. This copy
-contains no wallpaper and nothing about you or your use of YouTube.
+local storage for `youtube.com`, and for the extension's own pages. Beside it, it
+remembers the last page width and sidebar you chose, and whether a tab is set to
+normal YouTube. None of this contains a wallpaper or anything about you or your use
+of YouTube.
 
 So that Back returns you to the list you left, Dumbify keeps the lists you recently
 opened in a tab - the videos, channels and playlists shown, your place in them, and
 YouTube's identifier for the signed-in account, so that no other account is shown
 them - in that tab's session storage for `youtube.com`. The browser deletes this
-when the tab is closed.
+when the tab is closed, though reopening a closed tab can bring it back. Dumbify
+ignores lists older than six hours.
 
 This information remains on your device. It is not transmitted to us or to any
 third party, is not synchronised across your devices, and is not accessible to
@@ -95,7 +99,7 @@ Dumbify requests the minimum permissions necessary to function:
 | --- | --- |
 | `storage` | To save your display preferences locally on your device. |
 | `unlimitedStorage` | To let a wallpaper animation or video larger than the browser's default 10 MB extension storage allowance be saved locally. It grants no access to anything else. |
-| `scripting` | To read YouTube's own page data (`ytInitialData`, `ytcfg`) in order to render the simplified view. |
+| `scripting` | To add the reading view to YouTube pages, and to read YouTube's own page data (`ytInitialData`, `ytcfg`) in order to render the simplified view. |
 | Host access to `https://www.youtube.com/*` | To operate on YouTube pages. The extension has no access to any other website. |
 
 ## 7. Disclosure, transfer, and sale of information
@@ -113,9 +117,8 @@ them. You may return your preferences to their defaults at any time with the res
 control on the extension's options page, and delete any uploaded wallpaper from the
 wallpaper gallery on the same page. Clearing the extension's storage through your
 browser's settings, or uninstalling the extension, deletes all of it permanently -
-except the small copy of colours and layout names kept in `youtube.com`'s own site
-storage (Section 4), which contains nothing about you and is cleared with that
-site's data.
+except what Section 4 lists as kept in `youtube.com`'s own site storage, which is
+cleared with that site's data.
 
 Because we hold no personal data concerning you, there is no data against which
 rights of access, rectification, erasure, portability, restriction, or objection
