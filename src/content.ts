@@ -22,10 +22,13 @@ function sync(nav: NavigationState) {
   if (redirectToWatch()) return
   // Every route but /watch - 'unknown' too, which it turns into a 404 or a redirect - is the feed.
   const next = nav.route === 'watch' ? watchPageFeature : homeFeedFeature
-  if (page) shellFeature.update(nav)
-  else shellFeature.mount(nav)
-  if (page === next) return page.update(nav)
-  page?.unmount()
+  if (page) {
+    // YouTube moved by itself, and the page's scripts still describe the first address.
+    if (page === next) page.update(nav)
+    else location.reload()
+    return
+  }
+  shellFeature.mount(nav)
   page = next
   page.mount(nav)
 }

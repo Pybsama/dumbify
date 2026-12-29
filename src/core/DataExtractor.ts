@@ -42,8 +42,8 @@ export function tryFindInText(text: string, name: string): any {
 // The page's inline scripts never change for a given document, but the same blob was
 // being re-scanned and re-JSON.parsed 2-4x per load (extractPageError, extractWatchData
 // and extractCommentsFromPage each pulled it fresh) - megabytes of parsing per repeat.
-// Keyed on href so YouTube's own SPA navigation can't serve stale data, and only hits
-// are cached: a miss may just mean the script hasn't landed yet.
+// They describe the first address only, so content.ts reloads when YouTube moves by itself.
+// Only hits are cached: a miss may just mean the script hasn't landed yet.
 const scriptCache = new Map<string, any>()
 
 function extractFromScripts(name: string): any {

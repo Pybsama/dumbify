@@ -808,8 +808,7 @@ export const homeFeedFeature: Feature = {
     content.replaceChildren()
   },
 
-  update(nav: NavigationState) {
-    this.unmount()
-    this.mount(nav)
+  update() {
+    location.reload()
   },
 }

@@ -408,6 +408,18 @@ describe('reading view', { skip }, () => {
     assert.equal(new URL(p.url()).pathname + new URL(p.url()).search, '/watch?v=vid00000000&t=90')
   })
 
+  test('moving away from a video without a page load reloads, so the new page has its own data', async () => {
+    const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-watch-title' })
+    await p.evaluate(() => {
+      window.__sameDocument = true
+      history.pushState({}, '', '/')
+      window.dispatchEvent(new Event('yt-navigate-finish'))
+    })
+    await p.waitForFunction(() => !window.__sameDocument)
+    await p.waitForSelector('#df-feed > .df-item-row:not(.df-skeleton)')
+    assert.equal(await p.locator('#df-feed > .df-item-row').count(), 18)
+  })
+
   test('a popped-out player is left to YouTube', async () => {
     // Pop-out extensions open /embed/<id> in a window of its own; the reading view took
     // it over and sent it to the home page (#68).

@@ -202,7 +202,7 @@ function buildTopbar() {
   topbar.replaceChildren(drawerBtn, crumbs, form, h('div', { class: 'df-popover-anchor' }, viewBtn))
 }
 
-export const shellFeature: Feature = {
+export const shellFeature: Omit<Feature, 'update'> = {
   mount(nav: NavigationState) {
     injectFonts()
     buildSidebar()
@@ -222,10 +222,5 @@ export const shellFeature: Feature = {
   unmount() {
     closeViewMenu()
     document.removeEventListener('keydown', onKeyDown)
-  },
-
-  update(nav: NavigationState) {
-    closeViewMenu()
-    paintRoute(nav)
   },
 }
