@@ -101,7 +101,7 @@ function pageInfo(nav: NavigationState): PageInfo | null {
 }
 
 const EMPTY_COPY: Partial<Record<Route, [IconName, string, string]>> = {
-  home: ['home', 'No recommendations right now', 'YouTube didn’t send any. Try reloading the page.'],
+  home: ['home', 'No recommendations right now', 'YouTube sends none to a new account, or with watch history off. Try searching instead.'],
   subscriptions: ['subscriptions', 'No new videos', 'Nothing new from the channels you follow.'],
   history: ['history', 'No watch history yet', 'Videos you watch will show up here.'],
   'watch-later': ['clock', 'Nothing saved for later', 'Use Save on any video to add it here.'],
