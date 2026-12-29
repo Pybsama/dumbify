@@ -719,6 +719,11 @@ export const homeFeedFeature: Feature = {
       // can page through. Stop, rather than letting the unchanged page height keep
       // the bottom-of-feed check true and refetch on every further scroll event.
       continuationToken = added ? result.token : null
+      settle()
+    }
+
+    function settle() {
+      if (!continuationToken) foot.textContent = 'That’s everything'
       fillWindow()
     }
 
@@ -774,7 +779,7 @@ export const homeFeedFeature: Feature = {
       if (page.items?.length) appendSearchItems(page.items)
       else if (page.videos.length) appendVideos(page.videos)
       else showEmpty()
-      fillWindow()
+      settle()
     }
 
     sc.addEventListener('scroll', onScroll, { passive: true })

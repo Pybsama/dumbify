@@ -506,6 +506,24 @@ describe('reading view', { skip }, () => {
     }
   })
 
+  test('a list says when it has ended, unless it was empty', async () => {
+    const p = await h.context.newPage()
+    p.setDefaultTimeout(5000)
+    const foot = p.locator('.df-list-foot')
+    await p.route('https://www.youtube.com/', (r) => r.fulfill({ contentType: 'text/html', body: homePage(sampleVideos(), 'page-two') }))
+    await p.route('**/youtubei/**', (r) => r.fulfill({ json: feedContinuation(sampleVideos(30).slice(18)) }))
+    await p.goto('https://www.youtube.com/')
+    await p.locator('#df-feed .df-item-row:not(.df-skeleton)').nth(17).waitFor()
+    assert.equal(await foot.textContent(), '')
+    await p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await foot.getByText('That’s everything').waitFor()
+    assert.equal(await p.locator('#df-feed > .df-item-row').count(), 30)
+
+    await p.goto('https://www.youtube.com/results?search_query=')
+    await p.waitForSelector('#df-feed .df-empty')
+    assert.equal(await foot.isVisible(), false)
+  })
+
   test('watch page: split layout puts comments beside the video', async () => {
     await h.setSettings({ ...V2, watchLayout: 'split' })
     const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-watch-title' })

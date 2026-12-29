@@ -1753,6 +1753,11 @@ video.df-wall {
   color: var(--df-text-2);
 }
 
+/* An empty list has already said so. */
+.df-item-list:has(> .df-empty) + .df-list-foot:not(:has(button)) {
+  display: none;
+}
+
 /* ---- Channels ---- */
 
 .df-avatar {
