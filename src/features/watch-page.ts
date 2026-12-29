@@ -1046,7 +1046,12 @@ function renderPlaylistPanel() {
       loadMore.disabled = true
       loadMore.textContent = 'Loading…'
       const result = await fetchMorePlaylist(playlistToken)
-      if (!result?.videos.length) {
+      if (!result) {
+        loadMore.disabled = false
+        loadMore.textContent = 'Couldn’t load more. Try again'
+        return
+      }
+      if (!result.videos.length) {
         // Nothing more to page through - say so rather than sitting on "Loading…".
         playlistToken = null
         loadMore.remove()
@@ -1073,6 +1078,16 @@ async function loadPlaylistSidebar(playlistId: string, currentVideoId: string) {
   fetchMorePlaylist = own ? fetchPlaylistPanelContinuation : fetchBrowseContinuation
   const result = own ?? await fetchPlaylistPage(playlistId)
   if (!playlistPanel?.isConnected) return
+  if (!result) {
+    playlistPanel.append(h('button', {
+      class: 'df-playlist-load-more', type: 'button', text: 'Couldn’t load this playlist. Try again',
+      onclick: () => {
+        renderPlaylistPanel()
+        loadPlaylistSidebar(playlistId, currentVideoId)
+      },
+    }))
+    return
+  }
   playlistVideos = result.videos
   playlistTitle = result.title
   playlistToken = result.token

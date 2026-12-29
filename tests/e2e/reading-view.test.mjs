@@ -772,6 +772,8 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     assert.equal(await p.locator('.df-group-count').textContent(), '151 / 446')
     assert.equal(await p.locator('.df-playlist-item-num').first().textContent(), '131')
     const more = p.locator('.df-playlist-load-more')
+    await more.click()
+    await p.getByRole('button', { name: 'Couldn’t load more. Try again' }).waitFor({ timeout: 5000 })
     up = true
     await more.click()
     await h.until(async () => (await p.locator('.df-playlist-item').count()) === 70, { what: 'the next videos' })
