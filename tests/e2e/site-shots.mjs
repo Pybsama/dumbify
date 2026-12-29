@@ -59,7 +59,7 @@ try {
   await p.waitForSelector('.df-item-row')
   for (const watchLayout of ['classic', 'theater', 'split']) {
     await p.evaluate((settings) => window.postMessage({ type: 'dumbify:preview', settings, page: 'watch', video: 0 }, location.origin),
-      { ...ink, watchLayout })
+      { ...ink, watchLayout, autoComments: true })
     await settle(p, 600)
     await save(p, `watch-${watchLayout}`)
   }

@@ -74,6 +74,7 @@ function videoRenderer(v) {
 const YTCFG = {
   INNERTUBE_API_KEY: 'e2e-test-key',
   LOGGED_IN: true,
+  DATASYNC_ID: 'user-1||',
   INNERTUBE_CLIENT_NAME: 'WEB',
   INNERTUBE_CLIENT_VERSION: '2.20260901.00.00',
   INNERTUBE_CONTEXT: { client: { clientName: 'WEB', clientVersion: '2.20260901.00.00', hl: 'en', gl: 'US' } },
@@ -129,6 +130,17 @@ export function channelPage(videos = sampleVideos(), { token, chips = true } = {
   })
 }
 
+export function playlistPage(title = 'Evening watching', videos = sampleVideos(6), token) {
+  return page({
+    initialData: {
+      metadata: { playlistMetadataRenderer: { title } },
+      contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { selected: true, content: { sectionListRenderer: { contents: [{
+        itemSectionRenderer: { contents: feedItems(videos, token) },
+      }] } } } }] } },
+    },
+  })
+}
+
 /** What following a chip returns: the chips again, then the videos in place of the old ones. */
 export function reloadedFeed(videos, token) {
   return { onResponseReceivedActions: [
@@ -143,6 +155,12 @@ export function subscriptionsPage(videos = sampleVideos(), token) {
 
 export function feedContinuation(videos, token) {
   return { onResponseReceivedEndpoints: [{ appendContinuationItemsAction: { continuationItems: feedItems(videos, token) } }] }
+}
+
+export function searchContinuation(videos, token) {
+  const items = [{ itemSectionRenderer: { contents: videos.map((v) => ({ videoRenderer: videoRenderer(v) })) } }]
+  if (token) items.push(feedItems([], token)[0])
+  return { onResponseReceivedCommands: [{ appendContinuationItemsAction: { continuationItems: items } }] }
 }
 
 export function historyPage(videos = sampleVideos(12)) {
@@ -175,8 +193,38 @@ export function historyPage(videos = sampleVideos(12)) {
   })
 }
 
+const continuation = (token) => ({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token } } } })
+
+/** YouTube's answer for one page of comments. Each is { id, text, author?, replies?, runs? }; replies come as `reply`. */
+export function commentsPage(comments, { token, reply = false } = {}) {
+  const items = comments.map((c) => {
+    const view = { commentViewModel: { commentKey: `key-${c.id}`, toolbarSurfaceKey: `tools-${c.id}` } }
+    if (reply) return view
+    return { commentThreadRenderer: {
+      commentViewModel: view,
+      ...(c.replies ? { replies: { commentRepliesRenderer: { contents: [continuation(`replies-${c.id}`)] } } } : {}),
+    } }
+  })
+  if (token) items.push(continuation(token))
+  return {
+    createCommentParams: 'create',
+    onResponseReceivedEndpoints: [{ appendContinuationItemsAction: { continuationItems: items } }],
+    frameworkUpdates: { entityBatchUpdate: { mutations: comments.flatMap((c) => [
+      { entityKey: `key-${c.id}`, payload: { commentEntityPayload: {
+        properties: { commentId: c.id, content: { content: c.text, commandRuns: c.runs }, publishedTime: '1 day ago' },
+        author: { displayName: c.author ?? '@someone' },
+        toolbar: { replyCount: String(c.replies ?? ''), likeCountLiked: '1', likeCountNotliked: '' },
+      } } },
+      { entityKey: `tools-${c.id}`, payload: { engagementToolbarSurfaceEntityPayload: {
+        likeCommand: { innertubeCommand: { performCommentActionEndpoint: { action: `like-${c.id}` } } },
+        replyCommand: { innertubeCommand: { createCommentReplyEndpoint: { createReplyParams: `reply-${c.id}` } } },
+      } } },
+    ]) } },
+  }
+}
+
 export function watchPage(v = sampleVideos()[0]) {
-  const description = 'Six joints, no nails, no glue.\n\nIn this video we cut a kanawa tsugi by hand and look at why it holds.\n\nChapters\n0:00 Intro\n2:10 Marking out\n9:45 Cutting\n15:30 The reveal'
+  const description = 'Six joints, no nails, no glue.\n\nIn this video we cut a kanawa tsugi by hand and look at why it holds.\n\nChapters\n0:00 Intro\n2:10 Marking out\n9:45 Cutting\n15:30 The reveal\n\nPlans (https://example.com/plans?a=1&b=2). Not links: 16:9:1, 7:75, javascript:alert(1), <b>bold</b>'
   return page({
     title: `${v.title} - YouTube`,
     playerResponse: {
@@ -187,10 +235,13 @@ export function watchPage(v = sampleVideos()[0]) {
       },
       microformat: { playerMicroformatRenderer: { publishDate: '2026-09-21T08:00:00-07:00' } },
     },
-    initialData: { contents: { twoColumnWatchNextResults: { results: { results: { contents: [] } } } } },
+    initialData: {
+      contents: { twoColumnWatchNextResults: { results: { results: { contents: [] } } } },
+      engagementPanels: [{ itemSectionRenderer: { header: { commentsHeaderRenderer: {} }, contents: [continuation('comments')] } }],
+    },
     // A player shaped like YouTube's: #movie_player with a <video> inside it, painted so a
     // screenshot shows where it went.
-    body: `<div id="player"><div id="movie_player" class="html5-video-player" style="background: radial-gradient(circle at 30% 35%, #4a5160, #0d0e11 72%)"><video style="width:100%;height:100%"></video></div></div>`,
+    body: `<div id="player"><div id="movie_player" class="html5-video-player" tabindex="-1" style="background: radial-gradient(circle at 30% 35%, #4a5160, #0d0e11 72%)"><video style="width:100%;height:100%"></video></div></div>`,
   })
 }
 
@@ -208,7 +259,7 @@ function channelRenderer(name, id, subs, videos, description, verified = false) 
   }
 }
 
-export function searchPage(query = 'joinery', videos = sampleVideos(10)) {
+export function searchPage(query = 'joinery', videos = sampleVideos(10), token) {
   return page({
     title: `${query} - YouTube`,
     initialData: {
@@ -221,7 +272,7 @@ export function searchPage(query = 'joinery', videos = sampleVideos(10)) {
             'A notebook of traditional joints from around the world.'),
           ...videos.slice(4).map((v) => ({ videoRenderer: videoRenderer(v) })),
         ] },
-      }] } } } },
+      }, ...(token ? feedItems([], token) : [])] } } } },
     },
   })
 }
@@ -245,7 +296,8 @@ function route(url) {
   if (u.pathname === '/' || u.pathname === '') return { status: 200, contentType: 'text/html', body: homePage() }
   if (u.pathname === '/feed/subscriptions') return { status: 200, contentType: 'text/html', body: subscriptionsPage() }
   if (u.pathname === '/feed/history') return { status: 200, contentType: 'text/html', body: historyPage() }
-  if (u.pathname === '/watch' || u.pathname.startsWith('/embed/')) return { status: 200, contentType: 'text/html', body: watchPage() }
+  if (u.pathname === '/watch' || /^\/(embed|live)\//.test(u.pathname)) return { status: 200, contentType: 'text/html', body: watchPage() }
+  if (u.pathname.startsWith('/hashtag/')) return { status: 200, contentType: 'text/html', body: homePage() }
   if (u.pathname.startsWith('/channel/') || u.pathname.startsWith('/@')) {
     return { status: 200, contentType: 'text/html', body: page({ initialData: { contents: { twoColumnBrowseResultsRenderer: { tabs: [] } } } }) }
   }

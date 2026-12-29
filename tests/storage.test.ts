@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fakeChrome, type FakeChrome } from './helpers/fake-chrome.ts'
 import {
   SETTINGS_KEY, UPLOADS_KEY, addUpload, completeUploads, deleteUpload, getSettings, getUploads,
-  getWallpaper, migrateStorage, onSettingsChange, onUploadChange, onUploadsChange, replaceSettings,
+  getWallpaper, keepLightMode, migrateStorage, onSettingsChange, onUploadChange, onUploadsChange, replaceSettings,
   resetSettings, setSettings, uploadKey,
 } from '../src/core/storage.ts'
 import { DEFAULT_SETTINGS, LEGACY_UPLOAD_ID } from '../src/core/settings.ts'
@@ -128,6 +128,25 @@ test('the legacy image is readable even before anything has migrated it', async 
   assert.equal(wall?.dataUrl, LEGACY_IMAGE)
 })
 
+test('new installs follow the system; an older one that never changed a setting stays light', async () => {
+  assert.equal((await getSettings()).mode, 'auto')
+  await keepLightMode()
+  assert.equal((await getSettings()).mode, 'light')
+})
+
+test('settings from before there was a mode stay light', async () => {
+  chrome.data.set('dumbify:settings', { fontSize: 24 })
+  await migrateStorage()
+  assert.equal((await getSettings()).mode, 'light')
+  assert.equal((await getSettings()).fontSize, 24)
+})
+
+test('keepLightMode leaves stored settings alone', async () => {
+  await setSettings({ mode: 'dark' })
+  await keepLightMode()
+  assert.equal((await getSettings()).mode, 'dark')
+})
+
 test('migrateStorage is idempotent', async () => {
   chrome = fakeChrome({ [SETTINGS_KEY]: V1_WITH_BACKGROUND })
   chrome.install()
@@ -169,8 +188,7 @@ test('completeUploads skips what cannot be analysed, and leaves the settings alo
 })
 
 test('addUpload stores the bytes, then the list, then points the settings at them', async () => {
-  const { settings, removed } = await addUpload(record('up-a'), INFO, { wallpaperFit: 'tile' })
-  assert.deepEqual(removed, [])
+  const settings = await addUpload(record('up-a'), INFO, { wallpaperFit: 'tile' })
   assert.deepEqual(chrome.writes.map(([k]) => k), [uploadKey('up-a'), UPLOADS_KEY, SETTINGS_KEY])
   assert.equal(settings.wallpaper.uploadId, 'up-a')
   assert.equal(settings.wallpaper.average, INFO.average, 'the colours ride along for the first paint')
@@ -203,7 +221,7 @@ test('an upload whose list cannot be written is not left behind unlisted', async
 
 test('addUpload without `use` only files it: the wallpaper in use stays', async () => {
   await addUpload(record('up-a'), INFO, {})
-  const { settings } = await addUpload(record('up-b'), INFO)
+  const settings = await addUpload(record('up-b'), INFO)
   assert.equal(settings.wallpaper.uploadId, 'up-a')
   assert.deepEqual((await getUploads()).map((u) => u.id), ['up-b', 'up-a'])
 })
@@ -216,17 +234,17 @@ test('uploads stay reachable after switching to a built-in wallpaper', async () 
   assert.equal((await getWallpaper(refFromUpload(u)))?.id, 'up-a')
 })
 
-test('the gallery keeps the newest uploads, never dropping the one in use', async () => {
-  await addUpload(record('up-0', { name: 'first.gif' }), INFO, {})
-  for (let i = 1; i < MAX_UPLOADS; i++) await addUpload(record(`up-${i}`), INFO)
-  assert.equal((await getUploads()).length, MAX_UPLOADS)
-  // up-0 is the oldest but the wallpaper in use, so up-1 makes room instead.
-  const { removed } = await addUpload(record('up-new'), INFO)
-  assert.deepEqual(removed.map((u) => u.id), ['up-1'])
-  const ids = (await getUploads()).map((u) => u.id)
-  assert.equal(ids.length, MAX_UPLOADS)
-  assert.ok(ids.includes('up-0'))
-  assert.equal(chrome.data.has(uploadKey('up-1')), false, 'its bytes are gone too')
+test('a full gallery loses only the uploads it is told to replace', async () => {
+  for (let i = 0; i < MAX_UPLOADS; i++) await addUpload(record(`up-${i}`), INFO)
+  await addUpload(record('up-new'), INFO)
+  const backup = { ...DEFAULT_SETTINGS, wallpaper: { ...DEFAULT_SETTINGS.wallpaper, source: 'upload' as const, uploadId: 'up-imported' } }
+  await replaceSettings(backup, record('up-imported'))
+  assert.equal((await getUploads()).length, MAX_UPLOADS + 2, 'nothing goes unannounced')
+  await addUpload(record('up-newer'), INFO, {}, ['up-0', 'up-1'])
+  await replaceSettings(backup, record('up-imported'), ['up-2', 'up-imported'])
+  assert.deepEqual((await getUploads()).map((u) => u.id), ['up-imported', 'up-newer', 'up-new', 'up-5', 'up-4', 'up-3'])
+  assert.equal(chrome.data.has(uploadKey('up-0')), false, 'its bytes are gone too')
+  assert.equal(chrome.data.has(uploadKey('up-imported')), true)
 })
 
 test('deleteUpload frees the bytes, and the wallpaper goes with it if it was in use', async () => {

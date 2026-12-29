@@ -35,6 +35,29 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el
 }
 
+const LINK_OR_TIME = /https?:\/\/[^\s<>"]+|(?<![\w:.])(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)(?![\w:])/g
+
+/** Plain text with its web addresses as links in a new tab and its times (9:45) as buttons. */
+export function linkText(text: string, onTime: (seconds: number) => void): (Node | string)[] {
+  const out: (Node | string)[] = []
+  let end = 0
+  for (const m of text.matchAll(LINK_OR_TIME)) {
+    out.push(text.slice(end, m.index))
+    let shown = m[0]
+    if (m[3]) {
+      const seconds = Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3])
+      out.push(h('button', { class: 'df-text-link', type: 'button', 'aria-label': `Go to ${shown}`, text: shown, onclick: () => onTime(seconds) }))
+    } else {
+      // The full stop or bracket after an address belongs to the sentence.
+      shown = shown.replace(shown.includes('(') ? /[.,;:!?'’”…]+$/ : /[.,;:!?'’”…)\]]+$/, '')
+      out.push(h('a', { class: 'df-text-link', href: shown, target: '_blank', rel: 'noopener noreferrer', text: shown }))
+    }
+    end = m.index + shown.length
+  }
+  out.push(text.slice(end))
+  return out
+}
+
 // Avatar colours: mid-tone and saturated enough for white initials on any theme.
 const AVATAR_COLORS = [
   '#c2410c', '#b45309', '#4d7c0f', '#047857', '#0e7490', '#1d4ed8',

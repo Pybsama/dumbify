@@ -143,7 +143,7 @@ function watchPage(v: Sample): HTMLElement[] {
           h('div', { class: 'df-watch-actions' },
             h('button', { class: 'df-btn df-on', type: 'button' }, icon('thumb'), 'Liked'),
             h('button', { class: 'df-btn', type: 'button' }, icon('bookmark'), 'Save'),
-            h('button', { class: 'df-btn df-on', type: 'button' }, icon('comment'), 'Comments · 1.2K'))),
+            h('button', { class: 'df-btn df-comments-btn', type: 'button' }, icon('comment'), 'Comments · 1.2K'))),
         h('details', { class: 'df-watch-description' },
           h('summary', null, icon('chevron'), 'Description', h('span', { class: 'df-summary-hint', text: `— ${v.about}` })),
           h('p', { class: 'df-watch-description-text', text: v.about })))),
@@ -186,6 +186,13 @@ function render(s: DumbifySettings, nextPage: 'feed' | 'watch', systemDark: bool
     shown = video
     content.replaceChildren(...(page === 'watch' ? watchPage(VIDEOS[video]) : feedPage()))
     sheet.replaceChildren(topbar(page, VIDEOS[video]), cover, content)
+  }
+  // As on the real watch page: closed until opened, except that Split always has comments.
+  if (page === 'watch') {
+    const comments = s.autoComments || s.watchLayout === 'split'
+    root.querySelector('details')!.open = s.autoDescription
+    root.querySelector<HTMLElement>('.df-watch-side')!.style.display = comments ? '' : 'none'
+    root.querySelector('.df-comments-btn')!.classList.toggle('df-on', comments)
   }
   void wallpaper.sync(s, a.wallpaper, !s.wallpaperAnimate || prefersReducedMotion())
 }
