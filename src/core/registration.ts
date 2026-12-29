@@ -6,8 +6,8 @@ export interface InjectedFiles {
   css?: string[]
 }
 
-// Vite content-hashes the bundle, so every release changes the filenames a registration
-// points at. Comparing only *whether* something was registered left an updated extension
+// Up to 2.0 the filenames a registration points at carried a hash, so every release
+// changed them. Comparing only *whether* something was registered left an updated extension
 // still pointing at the previous build's files - which no longer exist - and so
 // injecting nothing at all, silently, for everyone who already had it installed. A fresh
 // install was fine, which is exactly why local testing would never have caught it.

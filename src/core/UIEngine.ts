@@ -1,4 +1,3 @@
-import '../styles/main.css'
 import { getSettings, getWallpaper, onSettingsChange, onUploadChange } from './storage'
 import {
   applyAppearance, computeAppearance, onSystemSchemeChange, prefersReducedMotion,

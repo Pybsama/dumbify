@@ -148,7 +148,7 @@ To try it locally, serve `docs/` (`python3 -m http.server -d docs`): the demo ta
 
 ```
 src/
-  content.ts         content script entry: routes pages to features
+  content.iife.ts    content script entry: routes pages to features
   background.ts      service worker: content-script registration, settings migration, page-context data bridging
   core/
     settings.ts      every preference, its default, validation and the v1 → v2 migration
