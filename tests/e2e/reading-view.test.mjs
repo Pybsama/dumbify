@@ -829,4 +829,13 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     await p.locator('.df-save-create-open').click()
     assert.ok(await inView('.df-save-create-submit'))
   })
+
+  test('Escape in the Save menu hands focus back to the Save button', async () => {
+    const p = await watch({}, { api: saveApi })
+    await saveButton(p).click()
+    await p.locator('.df-save-row').first().focus()
+    await p.keyboard.press('Escape')
+    assert.equal(await p.locator('.df-save-picker').count(), 0)
+    assert.ok(await saveButton(p).evaluate((el) => el === document.activeElement))
+  })
 })

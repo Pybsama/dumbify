@@ -450,7 +450,9 @@ function toggleSavePicker(btn: HTMLButtonElement, videoId: string) {
     closeSavePicker()
   }
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') closeSavePicker()
+    if (e.key !== 'Escape') return
+    closeSavePicker()
+    btn.focus()
   }
   savePickerClose = () => {
     document.removeEventListener('click', onDocClick, true)
