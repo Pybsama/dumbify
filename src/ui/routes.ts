@@ -19,7 +19,7 @@ export const ROUTE_NAMES: Record<Route, string> = {
   playlists: 'Playlists',
   playlist: 'Playlist',
   channel: 'Channel',
-  unknown: 'Not found',
+  unknown: 'Not available',
 }
 
 export const ROUTE_ICONS: Record<Route, IconName> = {
@@ -61,6 +61,7 @@ export function shortcutLabel(key: string, shift = false): string {
   return `Ctrl ${shift ? 'Shift ' : ''}${key}`
 }
 
+// On a Mac, Ctrl+K and its like are the system's own editing keys.
 export function isModKey(e: KeyboardEvent): boolean {
-  return e.metaKey || e.ctrlKey
+  return e.metaKey || (!MAC && e.ctrlKey)
 }

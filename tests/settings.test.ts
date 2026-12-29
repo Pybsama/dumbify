@@ -40,7 +40,8 @@ test('normalising is idempotent', () => {
 
 test('v1 defaults migrate to v2 defaults', () => {
   const s = normalizeSettings(V1_DEFAULTS)
-  assert.deepEqual(s, DEFAULT_SETTINGS)
+  // v1 always stored its theme, and a reader who has light keeps it.
+  assert.deepEqual(s, { ...DEFAULT_SETTINGS, mode: 'light' })
 })
 
 test('v1 night theme becomes dark mode', () => {

@@ -6,7 +6,7 @@ import {
 } from '../src/core/appearance.ts'
 import { DEFAULT_SETTINGS, type DumbifySettings } from '../src/core/settings.ts'
 import { ACCENTS, THEMES, getTheme } from '../src/core/themes.ts'
-import { contrast } from '../src/core/color.ts'
+import { contrast, mix, toHex } from '../src/core/color.ts'
 
 function hexRgb(hex: string): string {
   const n = parseInt(hex.slice(1), 16)
@@ -62,6 +62,26 @@ test('accent text is legible for every theme and accent combination', () => {
   }
 })
 
+test('small grey text, the focus outline and the chosen option show on every theme', () => {
+  for (const t of THEMES) {
+    for (const accent of ['theme', ...ACCENTS.map((a) => a.id)]) {
+      const { vars } = computeAppearance(settings({
+        mode: t.scheme, [t.scheme === 'dark' ? 'darkTheme' : 'lightTheme']: t.id, accent,
+      }))
+      for (const ground of ['--df-bg', '--df-sidebar', '--df-surface']) {
+        const on = (name: string, bg = vars[ground]) => contrast(vars[name], bg)
+        const where = `${accent} on ${t.id} ${ground}`
+        assert.ok(on('--df-text-3') >= 4.5, `grey text: ${where} ${on('--df-text-3').toFixed(2)}`)
+        // The chosen option wears the same colour as a ring.
+        assert.ok(on('--df-focus') >= 3, `outline: ${where} ${on('--df-focus').toFixed(2)}`)
+        const [r, g, b, a] = vars['--df-accent-soft'].match(/[\d.]+/g)!.map(Number)
+        const tint = mix(vars[ground], toHex({ r, g, b }), a)
+        assert.ok(on('--df-text', tint) >= 4.5, `chosen option: ${where} ${on('--df-text', tint).toFixed(2)}`)
+      }
+    }
+  }
+})
+
 test('without a wallpaper the panels are the solid theme colours', () => {
   const a = computeAppearance(settings())
   assert.equal(a.wallpaper, 'none')
@@ -105,7 +125,7 @@ test('a dark tint under a light theme turns the text light - and says so', () =>
   assert.equal(bg, '#1e2a44')
   assert.ok(contrast(a.vars['--df-text'], bg) >= 7, 'body text')
   assert.ok(contrast(a.vars['--df-text-2'], bg) >= 4.5, 'secondary text')
-  assert.ok(contrast(a.vars['--df-text-3'], bg) >= 3, 'tertiary marks')
+  assert.ok(contrast(a.vars['--df-text-3'], bg) >= 4.5, 'tertiary text')
   // Menus and fields come from the panel too, rather than staying paper white under
   // light text.
   assert.ok(contrast(a.vars['--df-text'], a.vars['--df-surface']) >= 4.5, 'menus')
@@ -154,7 +174,7 @@ test('text stays readable on every theme, tint, panel style and wallpaper', () =
             const where = `${theme.id} ${surface} tint=${surfaceTint || 'theme'} wall=${average} opacity=${surfaceOpacity}`
             assert.ok(contrast(a.vars['--df-text'], bg) >= 4.5, `text: ${where}`)
             assert.ok(contrast(a.vars['--df-text-2'], bg) >= 4.5, `text-2: ${where}`)
-            assert.ok(contrast(a.vars['--df-text-3'], bg) >= 3, `text-3: ${where}`)
+            assert.ok(contrast(a.vars['--df-text-3'], bg) >= 4.5, `text-3: ${where}`)
             assert.ok(contrast(a.vars['--df-accent-text'], bg) >= 4.5, `accent: ${where}`)
             assert.ok(contrast(a.vars['--df-text'], a.vars['--df-surface']) >= 4.5, `menu: ${where}`)
             checked++

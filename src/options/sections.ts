@@ -5,15 +5,16 @@ import {
 import { resolveAccent, resolveScheme, systemPrefersDark, textColorWarning, wallpaperShowing } from '../core/appearance'
 import { LOOKS, lookPatch, matchesLook, type Look } from '../core/looks'
 import { DEFAULT_SETTINGS, FONT_SIZE_MAX, FONT_SIZE_MIN, type DumbifySettings } from '../core/settings'
-import { getWallpaper, replaceSettings, resetSettings } from '../core/storage'
+import { getUploads, getWallpaper, replaceSettings, resetSettings } from '../core/storage'
 import { backupFileName, parseBackup, serializeBackup } from '../core/backup'
 import { rgba } from '../core/color'
+import { replaceWarning, uploadsToReplace } from '../core/wallpaper'
 import type { SettingsStore } from '../ui/store'
 import { h } from '../ui/dom'
 import { icon } from '../ui/icons'
-import { cardGroup, checkboxChips, colorChoice, accentPicker, radios, row, segmented, slider, toggle } from '../ui/controls'
+import { cardGroup, checkboxChips, colorChoice, accentPicker, radios, row, segmented, showWhen, slider, toggle } from '../ui/controls'
 import { MAC, shortcutLabel } from '../ui/routes'
-import { RATE_URL } from '../ui/rate'
+import { ISSUES_URL, RATE_URL } from '../ui/rate'
 import { confirmDialog, groupTitle, section, toast } from './feedback'
 
 type S = DumbifySettings
@@ -55,7 +56,7 @@ function schemeNote(store: SettingsStore, scheme: 'light' | 'dark'): HTMLElement
     const active = resolveScheme(s, systemPrefersDark()) === scheme
     note.textContent = s.mode === 'auto'
       ? (scheme === 'dark' ? '· when your system is dark' : '· when your system is light')
-      : active ? '· in use' : ''
+      : active ? '· in use' : `· shows when you switch to ${scheme}`
   })
   return note
 }
@@ -111,7 +112,10 @@ function looksGallery(store: SettingsStore): HTMLElement {
       if (!(await store.commit(patch))) return
       // Undo puts back just what the look changed.
       const undo = Object.fromEntries(Object.keys(patch).map((key) => [key, before[key as keyof S]]))
-      toast(`${look.name} applied`, 'ok', { label: 'Undo', run: () => void store.commit(undo) })
+      // Auto is kept, so a look drawn dark can come out light.
+      const scheme = resolveScheme(store.value, systemPrefersDark())
+      const note = scheme === look.mode ? '' : ` - the ${scheme} version, because Mode is Auto`
+      toast(`${look.name} applied${note}`, 'ok', { label: 'Undo', run: () => void store.commit(undo) })
     })
     grid.appendChild(btn)
     return { btn, look }
@@ -285,9 +289,9 @@ export function layoutSection(store: SettingsStore): HTMLElement {
       get: (s) => s.sidebar,
       set: (v) => ({ sidebar: v }),
     })),
-    row('Row numbers', 'Number the videos in each list.', toggle(store, {
+    showWhen(row('Row numbers', 'Number the videos in each list.', toggle(store, {
       label: 'Row numbers', get: (s) => s.showNumbers, set: (v) => ({ showNumbers: v }),
-    })),
+    })), store, (s) => s.layout !== 'cards'),
     row('Show in feeds', 'Details listed with each video.', checkboxChips(store, {
       label: 'Show in feeds',
       items: [
@@ -339,15 +343,19 @@ function keys(...parts: string[]): HTMLElement {
   return h('span', { class: 'keys' }, ...parts.map((p) => h('kbd', { text: p })))
 }
 
-export function shortcutsSection(): HTMLElement {
+export function shortcutsSection(store: SettingsStore): HTMLElement {
   const mod = MAC ? '⌘' : 'Ctrl'
   const shift = MAC ? '⇧' : 'Shift'
   return section('shortcuts', 'keyboard', 'Shortcuts', 'Get around without the mouse.',
     row('Search', '', keys(mod, 'K')),
     row('Show or hide the sidebar', '', keys(mod, '\\')),
     row('Switch light and dark', '', keys(mod, shift, 'L')),
-    row('Full-screen video', 'On a watch page.', keys('F')),
-    row('Close a menu', '', keys('Esc')),
+    row('Use these shortcuts', 'Turn them off if they clash with another tool.', toggle(store, {
+      label: 'Use these shortcuts', get: (s) => s.shortcuts, set: (v) => ({ shortcuts: v }),
+    })),
+    row('Full-screen video', 'On a watch page. Always on.', keys('F')),
+    row('Post a comment or reply', 'While typing it. Always on.', keys(mod, 'Enter')),
+    row('Close a menu', 'Always on.', keys('Esc')),
   )
 }
 
@@ -379,13 +387,14 @@ export function backupSection(store: SettingsStore): HTMLElement {
     if (!f) return
     try {
       const backup = parseBackup(await f.text())
+      const going = backup.wallpaper ? uploadsToReplace(await getUploads(), backup.wallpaper.id) : []
       const ok = await confirmDialog({
         title: 'Replace your settings?',
-        body: `Your settings will be replaced with the ones in “${f.name}”${backup.wallpaper ? ', and its wallpaper added to your uploads' : ''}. Dumbify stays switched ${store.value.enabled ? 'on' : 'off'}.`,
+        body: `Your settings will be replaced with the ones in “${f.name}”${backup.wallpaper ? ', and its wallpaper added to your uploads' : ''}. ${going.length ? `${replaceWarning(going)} ` : ''}Dumbify stays switched ${store.value.enabled ? 'on' : 'off'}.`,
         confirm: 'Import',
       })
       if (!ok) return
-      store.replace(await replaceSettings(backup.settings, backup.wallpaper))
+      store.replace(await replaceSettings(backup.settings, backup.wallpaper, going.map((u) => u.id)))
       toast('Settings imported')
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Couldn’t import that file', 'error')
@@ -420,11 +429,12 @@ export function backupSection(store: SettingsStore): HTMLElement {
 
 export function aboutSection(): HTMLElement {
   const version = chrome.runtime.getManifest().version
-  const link = (href: string, iconName: 'star' | 'code' | 'shield', text: string) =>
+  const link = (href: string, iconName: 'info' | 'star' | 'code' | 'shield', text: string) =>
     h('a', { class: 'btn', href, target: '_blank', rel: 'noopener noreferrer' }, icon(iconName), text)
   const credits = [...new Set(THEMES.map((t) => t.credit).filter(Boolean))].join(', ')
   return section('about', 'info', 'About', `Dumbify ${version} - a calm, text-first YouTube.`,
     h('div', { class: 'links about-links' },
+      link(ISSUES_URL, 'info', 'Report a problem'),
       link(RATE_URL, 'star', 'Rate Dumbify'),
       link(REPO_URL, 'code', 'Source code'),
       link(`${REPO_URL}/blob/main/PRIVACY.md`, 'shield', 'Privacy'),

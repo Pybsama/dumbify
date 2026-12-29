@@ -27,6 +27,8 @@
 
 It isn't a separate site. Dumbify sits on top of `youtube.com` and reads YouTube's own data, so you stay signed in and subscriptions, history, likes and comments all still work. You just stop getting yelled at by the UI.
 
+You need to be signed in to YouTube to use the reading view, and Dumbify's own interface is in English only.
+
 ![Dumbify's home feed: a numbered, text-only list in the Paper theme](assets/readme/screenshots/home-list.png)
 
 | Cards over a frosted-glass wallpaper | Table layout, Mocha theme, serif |
@@ -44,7 +46,7 @@ YouTube's interface is built to maximize watch time, not to help you find a vide
 ### A quieter YouTube
 
 - 📝 **Text-first feeds.** Titles, channel, views and upload date, with no thumbnails, across home, search, channel pages, history, subscriptions and watch later.
-- 🎬 **A watch page that stops.** Title, description and comments. No autoplay, no end-screen suggestions, no "up next" sidebar.
+- 🎬 **A watch page that stops.** Title, description and comments. No autoplay, no end-screen suggestions, no "up next" sidebar. Only a playlist moves on to its next video.
 - 🔁 **Real, not read-only.** Subscribe, like, save to playlists, comment and reply, all through YouTube's own API with your signed-in session.
 - ⌨️ **Keyboard-driven.** `Ctrl/⌘ K` search, `Ctrl/⌘ \` sidebar, `Ctrl/⌘ Shift L` dark mode, `F` full-screen video.
 - ♾️ **Infinite scroll** through the real feed.
@@ -64,7 +66,7 @@ Curated rather than endless: every choice is one that looks right.
 
 ### Private by design
 
-No account, no server, no analytics, no ads. Your settings stay on your device and Dumbify only runs on `youtube.com`. Read the full [privacy policy](PRIVACY.md).
+No Dumbify account, no server, no analytics, no ads. Your settings stay on your device and Dumbify only runs on `youtube.com`. Read the full [privacy policy](PRIVACY.md).
 
 ## How it works
 

@@ -8,7 +8,7 @@ import {
   computeAppearance, prefersReducedMotion, systemPrefersDark, wallpaperMoves, wallpaperShowing,
 } from '../core/appearance'
 import {
-  dataUrlToBlob, formatBytes, refFromUpload, tooSmall, uploadBadge,
+  MAX_UPLOADS, dataUrlToBlob, formatBytes, refFromUpload, replaceWarning, tooSmall, uploadBadge, uploadsToReplace,
   type UploadSummary, type WallpaperRecord,
 } from '../core/wallpaper'
 import { isDark } from '../core/color'
@@ -16,7 +16,7 @@ import type { SettingsStore } from '../ui/store'
 import { h } from '../ui/dom'
 import { icon } from '../ui/icons'
 import { cardGroup, colorChoice, row, segmented, showWhen, slider, toggle } from '../ui/controls'
-import { groupTitle, section, toast } from './feedback'
+import { confirmDialog, groupTitle, section, toast } from './feedback'
 import { fileFromTransfer, processUpload } from './wallpaper-upload'
 
 type S = DumbifySettings
@@ -187,6 +187,14 @@ function fitFor(u: { kind: string; width: number; height: number }, s: S): S['wa
   return s.wallpaperFit === 'tile' ? 'fill' : s.wallpaperFit
 }
 
+/** Says an upload is gone, and offers to put it back while its bytes are still in hand. */
+function offerUndo(message: string, undo: (() => Promise<unknown>) | null) {
+  toast(message, 'ok', undo ? {
+    label: 'Undo',
+    run: () => void undo().catch((err) => toast(err instanceof Error ? err.message : 'Couldn’t restore it', 'error')),
+  } : undefined)
+}
+
 /**
  * Your own uploads, newest first: pick one again, or delete it for good. Choosing a
  * built-in wallpaper no longer strands an upload - it waits here, one click away, until
@@ -218,14 +226,7 @@ function uploadGallery(store: SettingsStore, focusAfterDelete: () => HTMLElement
     if (refocus) focusAfterDelete()?.focus()
     // Deleting is instant and final in storage, so it is undoable here instead of asking
     // first: the bytes are still in hand for a few seconds.
-    toast(`Deleted “${name}”`, 'ok', record ? {
-      label: 'Undo',
-      run: () => {
-        addUpload(record, u, wasCurrent ? {} : undefined)
-          .then(({ settings }) => store.replace(settings))
-          .catch((err) => toast(err instanceof Error ? err.message : 'Couldn’t restore it', 'error'))
-      },
-    } : undefined)
+    offerUndo(`Deleted “${name}”`, record && (async () => store.replace(await addUpload(record, u, wasCurrent ? {} : undefined))))
   }
 
   const tile = (u: UploadSummary): HTMLElement => {
@@ -274,7 +275,7 @@ function uploadGallery(store: SettingsStore, focusAfterDelete: () => HTMLElement
     inputs.clear()
     wrap.hidden = uploads.length === 0
     const total = uploads.reduce((n, u) => n + u.bytes, 0)
-    usage.textContent = uploads.length ? `${uploads.length} · ${formatBytes(total)}` : ''
+    usage.textContent = `· ${uploads.length} of ${MAX_UPLOADS} · ${formatBytes(total)}${uploads.length >= MAX_UPLOADS ? ' · the next one replaces the oldest' : ''}`
     grid.replaceChildren(...uploads.map(tile))
     mark(store.value)
   }
@@ -331,17 +332,28 @@ export function wallpaperSection(store: SettingsStore): HTMLElement {
     stage.setBusy(/video/.test(file.type) ? 'Preparing your video…' : 'Preparing your wallpaper…')
     try {
       const { record, info } = await processUpload(file)
+      const going = uploadsToReplace(await getUploads(), record.id)
+      if (going.length && !(await confirmDialog({
+        title: 'Replace your oldest upload?', body: replaceWarning(going), confirm: 'Replace', danger: true,
+      }))) return
+      const old = await Promise.all(going.map(async (u) => ({ u, record: await getWallpaper(refFromUpload(u)) })))
+      const { wallpaper, wallpaperEnabled, wallpaperFocusX, wallpaperFocusY, wallpaperFit } = store.value
       const fit = fitFor(record, store.value)
-      const { settings, removed } = await addUpload(record, info, {
+      store.replace(await addUpload(record, info, {
         wallpaperEnabled: true,
         wallpaperFocusX: 50,
         wallpaperFocusY: 50,
         wallpaperFit: fit,
-      })
-      store.replace(settings)
+      }, going.map((u) => u.id)))
       const message = fit === 'tile' ? 'Small image - set to tile so it fills the window' : `Wallpaper set${record.kind !== 'image' ? ' - it’s animated' : ''}`
-      // The gallery keeps a handful; say so when one had to go to make room.
-      toast(removed.length ? `${message}. Your oldest upload, “${removed[0].name || 'untitled'}”, made room for it.` : message)
+      if (!going.length) return toast(message)
+      offerUndo(`${message}. Deleted “${going[0].name || 'Untitled'}”.`, async () => {
+        // The old ones are safely back before the new one goes.
+        for (const { u, record: bytes } of old) if (bytes) await addUpload(bytes, u)
+        if (await store.commit({ wallpaper, wallpaperEnabled, wallpaperFocusX, wallpaperFocusY, wallpaperFit })) {
+          store.replace(await deleteUpload(record.id))
+        }
+      })
     } catch (err) {
       showError(err instanceof Error ? err.message : 'That file couldn’t be used.')
     } finally {
@@ -418,10 +430,11 @@ export function wallpaperSection(store: SettingsStore): HTMLElement {
     get: (s) => s.wallpaperFit,
     set: (v) => ({ wallpaperFit: v }),
   })
-  const fitRow = row('Fit', 'Click the preview to choose what stays in view.', fitSeg)
+  const fitRow = row('Fit', 'Click the picture at the top of this section to choose what stays in view.', fitSeg)
   showWhen(fitRow, store, (s) => s.wallpaper.source === 'upload')
-  // Tiling needs an image: a video can't repeat.
+  // Tiling needs an image: a video can't repeat. And a tiled image has no part to keep in view.
   store.subscribe((s) => {
+    fitRow.querySelector<HTMLElement>('.row-desc')!.hidden = s.wallpaperFit === 'tile'
     const tile = fitSeg.querySelector<HTMLInputElement>('input[value="tile"]')
     if (tile) tile.disabled = s.wallpaper.kind === 'video'
   })
@@ -492,10 +505,10 @@ export function wallpaperSection(store: SettingsStore): HTMLElement {
       label: 'Wallpaper blur', min: 0, max: 40, step: 1,
       get: (s) => s.wallpaperBlur, set: (v) => ({ wallpaperBlur: v }), format: (v) => `${v}px`,
     })),
-    row('Fade', 'Blends the wallpaper toward your theme so text stays easy to read.', slider(store, {
+    showWhen(row('Fade', 'Blends the wallpaper toward your theme so text stays easy to read.', slider(store, {
       label: 'Wallpaper fade', min: 0, max: 0.9, step: 0.05,
       get: (s) => s.wallpaperFade, set: (v) => ({ wallpaperFade: v }), format: (v) => `${Math.round(v * 100)}%`,
-    })),
+    })), store, (s) => s.wallpaperPlacement === 'window'),
     panels,
   )
   showWhen(adjust, store, (s) => s.wallpaper.source !== 'none')

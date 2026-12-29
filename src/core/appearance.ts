@@ -188,7 +188,6 @@ export function computeAppearance(s: DumbifySettings, systemDark = false, opts: 
   if (onPanels) {
     // However the wallpaper shows through, secondary text stays readable.
     text2 = ensureContrast(text2, tone, 4.5, ink)
-    text3 = ensureContrast(text3, tone, 3, ink)
     if (contrast(ink, surface) < 4.5) surface = raisedSurface(tone, ink, dark)
   }
 
@@ -201,6 +200,10 @@ export function computeAppearance(s: DumbifySettings, systemDark = false, opts: 
     if (s.surface === 'glass') panelBlur = `${s.surfaceBlur}px`
   }
 
+  // Small grey text and the focus outline have to show on all three grounds they appear on.
+  const visible = (c: string, min: number) =>
+    [tone, sideTone, surface].reduce((fg, bg) => ensureContrast(fg, bg, min, ink), c)
+
   const [rSm, r, rLg] = RADII[s.corners]
 
   const vars: Record<string, string> = {
@@ -210,7 +213,7 @@ export function computeAppearance(s: DumbifySettings, systemDark = false, opts: 
     '--df-surface': surface,
     '--df-text': ink,
     '--df-text-2': text2,
-    '--df-text-3': text3,
+    '--df-text-3': visible(text3, 4.5),
     '--df-border': border,
     '--df-border-strong': mix(border, ink, 0.18),
     // Washes are the ink at low alpha rather than a fixed grey, so hover and selection
@@ -222,7 +225,7 @@ export function computeAppearance(s: DumbifySettings, systemDark = false, opts: 
     '--df-accent-fg': readableOn(accent),
     '--df-accent-soft': rgba(accent, dark ? 0.2 : 0.13),
     '--df-selection': rgba(accent, 0.28),
-    '--df-focus': rgba(accent, 0.55),
+    '--df-focus': visible(accent, 3),
     '--df-shadow': dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(15, 15, 15, 0.12)',
     '--df-live': dark ? '#ff6369' : '#dc3e42',
     // Patterns are drawn on the wallpaper, under the panels, in the theme's colours - on
@@ -277,6 +280,7 @@ export function computeAppearance(s: DumbifySettings, systemDark = false, opts: 
     surface: floating ? s.surface : 'solid',
     animate: s.wallpaperAnimate ? 'on' : 'off',
     hide: hidden.join(' '),
+    shortcuts: s.shortcuts ? 'on' : 'off',
   }
 
   const panels: PanelLegibility | null = onPanels ? { ink, inkChanged } : null

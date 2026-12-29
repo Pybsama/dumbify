@@ -109,6 +109,8 @@ export interface DumbifySettings {
   watchLayout: WatchLayout
   autoDescription: boolean
   autoComments: boolean
+
+  shortcuts: boolean
 }
 
 export const NO_WALLPAPER: WallpaperRef = {
@@ -120,7 +122,7 @@ export const DEFAULT_SETTINGS: DumbifySettings = {
   version: SETTINGS_VERSION,
   enabled: true,
 
-  mode: 'light',
+  mode: 'auto',
   lightTheme: DEFAULT_LIGHT_THEME,
   darkTheme: DEFAULT_DARK_THEME,
   accent: ACCENT_THEME,
@@ -159,6 +161,8 @@ export const DEFAULT_SETTINGS: DumbifySettings = {
   watchLayout: 'classic',
   autoDescription: false,
   autoComments: false,
+
+  shortcuts: true,
 }
 
 /** The id an upload migrated out of the v1 settings object is filed under. */
@@ -335,6 +339,8 @@ export function normalizeSettings(input: unknown): DumbifySettings {
     watchLayout: pick(raw.watchLayout, WATCH_LAYOUTS, d.watchLayout),
     autoDescription: bool(raw.autoDescription, d.autoDescription),
     autoComments: bool(raw.autoComments, d.autoComments),
+
+    shortcuts: bool(raw.shortcuts, d.shortcuts),
   }
 }
 

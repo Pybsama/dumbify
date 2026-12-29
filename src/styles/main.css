@@ -34,6 +34,22 @@ html.df-failed #dumbify-root {
   display: none !important;
 }
 
+/* The way back from a tab left to normal YouTube. It sits on YouTube's page, where none of
+   our colours are set. */
+.df-return {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 2147483647;
+  padding: 9px 14px;
+  border: 1px solid #fff;
+  border-radius: 999px;
+  background: #1d1d1d;
+  color: #fff;
+  font: 500 14px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
 /* ---- Root ---- */
 
 #dumbify-root {
@@ -92,13 +108,41 @@ html.df-failed #dumbify-root {
   color: inherit;
 }
 
+/* Other people's words run in their own direction: dir="auto", for every place at once. */
+.df-page-title,
+.df-crumbs-label,
+.df-item-title,
+.df-item-channel,
+.df-date-group-header > span:first-child,
+.df-channel-card-name,
+.df-channel-card-desc,
+.df-channel-desc,
+.df-channel-about-desc,
+.df-watch-title,
+.df-watch-channel-name,
+.df-summary-hint,
+.df-watch-description-text,
+.df-playlist-header > span,
+.df-playlist-item-title,
+.df-playlist-item-channel,
+.df-save-row-name,
+.df-comment-author,
+.df-comment-text {
+  unicode-bidi: plaintext;
+}
+
 #dumbify-root ::selection {
   background: var(--df-selection);
 }
 
-#dumbify-root :focus-visible:not(.df-native-player *) {
+#dumbify-root :focus-visible:not(.df-native-player, .df-native-player *) {
   outline: 2px solid var(--df-focus);
   outline-offset: 2px;
+}
+
+#dumbify-root .df-sheet:focus-visible,
+#dumbify-content:focus-visible {
+  outline: none;
 }
 
 #dumbify-root .df-sheet,
@@ -106,6 +150,10 @@ html.df-failed #dumbify-root {
 #dumbify-root .df-watch-side {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--df-text) 22%, transparent) transparent;
+}
+
+#dumbify-root [hidden]:not(.df-native-player *) {
+  display: none !important;
 }
 
 .df-icon {
@@ -445,6 +493,10 @@ video.df-wall {
   font: 500 11px/1 var(--df-font-ui);
   letter-spacing: 0.02em;
   white-space: nowrap;
+}
+
+#dumbify-root[data-shortcuts="off"] :is(.df-kbd, .df-menu-foot) {
+  display: none;
 }
 
 .df-sidebar-foot {
@@ -860,9 +912,10 @@ video.df-wall {
   color: var(--df-text);
 }
 
-.df-font-tile[aria-checked="true"],
-.df-font-tile[aria-checked="true"] .df-font-tile-ag {
-  color: var(--df-accent-text);
+.df-font-tile[aria-checked="true"] {
+  background: var(--df-accent-soft);
+  color: var(--df-text);
+  box-shadow: inset 0 0 0 1px var(--df-focus);
 }
 
 .df-seg {
@@ -894,9 +947,9 @@ video.df-wall {
 }
 
 .df-seg > label:has(:checked) {
-  background: var(--df-surface);
+  background: var(--df-accent-soft);
   color: var(--df-text);
-  box-shadow: 0 1px 2px var(--df-shadow), 0 0 0 1px var(--df-border);
+  box-shadow: inset 0 0 0 1px var(--df-focus);
 }
 
 .df-seg > label:has(:focus-visible) {
@@ -1015,6 +1068,19 @@ video.df-wall {
   border-color: transparent;
   background: var(--df-accent-soft);
   color: var(--df-accent-text);
+}
+
+.df-skip {
+  position: absolute;
+  top: 10px;
+  left: 16px;
+  z-index: 40;
+  background: var(--df-surface);
+}
+
+.df-skip:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 
 /* ---- Page head ---- */
@@ -1742,6 +1808,22 @@ video.df-wall {
   font-size: 1.08em;
 }
 
+.df-list-foot:not([hidden]):not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px 16px;
+  font-family: var(--df-font-ui);
+  font-size: var(--df-ui-size);
+  color: var(--df-text-2);
+}
+
+/* An empty list has already said so. */
+.df-item-list:has(> .df-empty) + .df-list-foot:not(:has(button)) {
+  display: none;
+}
+
 /* ---- Channels ---- */
 
 .df-avatar {
@@ -2354,6 +2436,11 @@ video.df-wall {
   font-size: var(--df-ui-size);
 }
 
+/* Several parts are flex, which would otherwise beat the attribute. */
+.df-comments [hidden] {
+  display: none;
+}
+
 .df-comments-title {
   margin: 0 0 14px;
   font-weight: 600;
@@ -2436,6 +2523,15 @@ video.df-wall {
   overflow-wrap: anywhere;
 }
 
+.df-text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--df-accent-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .df-comment-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2506,17 +2602,13 @@ video.df-wall {
   margin-top: 12px;
 }
 
-.df-comment-replies:empty {
-  display: none;
-}
-
 .df-comment-empty {
   margin: 0;
   color: var(--df-text-2);
 }
 
-.df-comment-more {
-  align-self: flex-start;
+.df-comment-empty:not(:empty) + .df-comment-more {
+  margin-top: 8px;
 }
 
 /* ---- Not found / signed out ---- */
@@ -2580,5 +2672,41 @@ video.df-wall {
 
   #dumbify-root .df-wall.df-live {
     animation: none !important;
+  }
+}
+
+/* ---- High contrast ---- */
+
+/* These modes drop background colours, which is all that showed these states. */
+@media (forced-colors: active) {
+  .df-switch {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .df-switch::after {
+    background: CanvasText;
+  }
+
+  [aria-checked="true"] > .df-switch {
+    background: Highlight;
+  }
+
+  [aria-checked="true"] > .df-switch::after {
+    background: HighlightText;
+  }
+
+  .df-save-row:not(.df-save-row--on) .df-save-row-box .df-icon {
+    visibility: hidden;
+  }
+
+  .df-seg > label:has(:checked),
+  .df-font-tile[aria-checked="true"],
+  .df-nav-link.df-active,
+  .df-chip.df-active,
+  .df-tab.df-active,
+  .df-btn.df-on {
+    border: 2px solid Highlight;
   }
 }
