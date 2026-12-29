@@ -46,7 +46,7 @@ const noop = (e: Event) => e.preventDefault()
 
 function navLink({ route }: NavItem): HTMLElement {
   const label = ROUTE_NAMES[route]
-  return h('a', { class: route === 'home' ? 'df-nav-link df-active' : 'df-nav-link', href: '#', title: label },
+  return h('a', { class: route === 'home' ? 'df-nav-link df-active' : 'df-nav-link', href: '#', title: label, 'data-to': route },
     icon(ROUTE_ICONS[route]), h('span', { class: 'df-nav-label', text: label }))
 }
 
@@ -141,9 +141,9 @@ function watchPage(v: Sample): HTMLElement[] {
           h('a', { class: 'df-watch-channel df-watch-channel--link', href: '#' }, avatar(v.channel), h('span', { class: 'df-watch-channel-name', text: v.channel })),
           h('span', { class: 'df-watch-meta-item', text: v.date ? `${v.views} · ${v.date}` : v.views }),
           h('div', { class: 'df-watch-actions' },
-            h('button', { class: 'df-btn df-on', type: 'button' }, icon('thumb'), 'Liked'),
-            h('button', { class: 'df-btn', type: 'button' }, icon('bookmark'), 'Save'),
-            h('button', { class: 'df-btn df-on', type: 'button' }, icon('comment'), 'Comments · 1.2K'))),
+            h('button', { class: 'df-btn df-like-btn df-on', type: 'button' }, icon('thumb'), 'Liked'),
+            h('button', { class: 'df-btn', type: 'button' }, icon('bookmark'), 'Save to…'),
+            h('button', { class: 'df-btn df-comments-btn', type: 'button' }, icon('comment'), 'Comments · 1.2K'))),
         h('details', { class: 'df-watch-description' },
           h('summary', null, icon('chevron'), 'Description', h('span', { class: 'df-summary-hint', text: `— ${v.about}` })),
           h('p', { class: 'df-watch-description-text', text: v.about })))),
@@ -167,6 +167,7 @@ style.textContent = `
   .df-preview-play { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
     background: rgba(255,255,255,0.14); color: #fff; }
   .df-preview-play .df-icon { width: 28px; height: 28px; margin-left: 4px; fill: currentColor; }
+  #dumbify-root[data-level="minimal"][data-route="home"] #dumbify-content { visibility: hidden; }
   #dumbify-root, #dumbify-root * { cursor: default !important; }
 `
 document.head.appendChild(style)
@@ -186,6 +187,13 @@ function render(s: DumbifySettings, nextPage: 'feed' | 'watch', systemDark: bool
     shown = video
     content.replaceChildren(...(page === 'watch' ? watchPage(VIDEOS[video]) : feedPage()))
     sheet.replaceChildren(topbar(page, VIDEOS[video]), cover, content)
+  }
+  // As on the real watch page: closed until opened, except that Split always has comments.
+  if (page === 'watch') {
+    const comments = s.level === 'calm' && (s.autoComments || s.watchLayout === 'split')
+    root.querySelector('details')!.open = s.autoDescription
+    root.querySelector<HTMLElement>('.df-watch-side')!.style.display = comments ? '' : 'none'
+    root.querySelector('.df-comments-btn')!.classList.toggle('df-on', comments)
   }
   void wallpaper.sync(s, a.wallpaper, !s.wallpaperAnimate || prefersReducedMotion())
 }

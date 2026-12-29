@@ -56,6 +56,10 @@ test('sniffMime recognises every supported format by its magic bytes', () => {
   assert.equal(sniffMime(bytes(0x1a, 0x45, 0xdf, 0xa3, new Array(10).fill(0))), 'video/webm')
   assert.equal(sniffMime(bytes(0, 0, 0, 24, enc('ftypisom'), new Array(8).fill(0))), 'video/mp4')
   assert.equal(sniffMime(bytes(0, 0, 0, 24, enc('ftypavif'), new Array(8).fill(0))), 'image/avif')
+  assert.equal(sniffMime(bytes(0, 0, 0, 24, enc('ftypmif1'), 0, 0, 0, 0, enc('avif'), 0, 0, 0, 0)), 'image/avif')
+  for (const brand of ['heic', 'heix', 'mif1', 'msf1']) {
+    assert.equal(sniffMime(bytes(0, 0, 0, 24, enc(`ftyp${brand}`), 0, 0, 0, 0, enc('mif1heic'))), 'image/heic', brand)
+  }
   assert.equal(sniffMime(bytes(enc('hello world, not an image'))), null)
 })
 
@@ -115,6 +119,8 @@ test('classifyUpload rejects oversize animations and videos with a useful messag
 test('classifyUpload rejects what cannot be a wallpaper', () => {
   assert.ok('error' in classifyUpload(bytes(enc('just some text here')), 'text/plain', 20))
   assert.ok('error' in classifyUpload(bytes(enc('<svg xmlns="x"></svg>')), 'image/svg+xml', 20))
+  const heic = classifyUpload(bytes(0, 0, 0, 16, enc('ftypheic'), 0, 0, 0, 0), 'image/heic', 16)
+  assert.match('error' in heic ? heic.error : '', /HEIC photos can’t be used here/)
 })
 
 test('tooSmall: the shorter side decides', () => {
@@ -203,15 +209,15 @@ test('withUpload puts an upload first, once', async () => {
   assert.deepEqual(withUpload(list, normalizeUploads([summaryOf('up-c')])[0]).map((u) => u.id), ['up-c', 'up-a', 'up-b'])
 })
 
-test('pruneUploads drops the oldest, sparing the ones to keep', async () => {
-  const { MAX_UPLOADS, normalizeUploads, pruneUploads } = await import('../src/core/wallpaper.ts')
-  const list = normalizeUploads(Array.from({ length: MAX_UPLOADS + 2 }, (_, i) => summaryOf(`up-${i}`)))
-  const last = `up-${MAX_UPLOADS + 1}`
-  const { kept, removed } = pruneUploads(list, new Set([last]))
-  assert.equal(kept.length, MAX_UPLOADS)
-  assert.ok(kept.some((u) => u.id === last), 'kept although oldest')
-  assert.deepEqual(removed.map((u) => u.id), [`up-${MAX_UPLOADS}`, `up-${MAX_UPLOADS - 1}`])
-  assert.deepEqual(pruneUploads(list.slice(0, 2), new Set()).removed, [])
+test('uploadsToReplace names the oldest, and only when there is no room', async () => {
+  const { MAX_UPLOADS, normalizeUploads, replaceWarning, uploadsToReplace } = await import('../src/core/wallpaper.ts')
+  const list = normalizeUploads(Array.from({ length: MAX_UPLOADS + 1 }, (_, i) => summaryOf(`up-${i}`, { name: `${i}.gif` })))
+  const ids = (n: number, id: string) => uploadsToReplace(list.slice(0, n), id).map((u) => u.id)
+  assert.deepEqual(ids(MAX_UPLOADS - 1, 'up-new'), [])
+  assert.deepEqual(ids(MAX_UPLOADS, 'up-new'), [`up-${MAX_UPLOADS - 1}`])
+  assert.deepEqual(ids(MAX_UPLOADS, 'up-0'), [], 'storing one again needs no room')
+  assert.deepEqual(ids(MAX_UPLOADS + 1, 'up-new'), [`up-${MAX_UPLOADS}`, `up-${MAX_UPLOADS - 1}`])
+  assert.match(replaceWarning(uploadsToReplace(list.slice(0, MAX_UPLOADS), 'up-new')), /“5\.gif”/)
 })
 
 test('uploadBadge names what moves', async () => {

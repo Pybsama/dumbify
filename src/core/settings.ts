@@ -13,6 +13,8 @@ import { isHex, normalizeHex } from './color.ts'
 export const SETTINGS_VERSION = 2
 
 export type ThemeMode = 'light' | 'dark' | 'auto'
+/** How much shows. Minimal is a search box, your subscriptions and the video. */
+export type Level = 'minimal' | 'calm'
 export type FeedLayout = 'list' | 'cards' | 'table'
 export type Density = 'compact' | 'comfortable' | 'spacious'
 export type Corners = 'square' | 'soft' | 'round'
@@ -26,6 +28,7 @@ export type LineSpacing = 'tight' | 'normal' | 'relaxed'
 export type WallpaperKind = 'none' | 'image' | 'animated' | 'video' | 'gradient' | 'pattern' | 'live'
 
 export const THEME_MODES: readonly ThemeMode[] = ['light', 'dark', 'auto']
+export const LEVELS: readonly Level[] = ['minimal', 'calm']
 export const FEED_LAYOUTS: readonly FeedLayout[] = ['list', 'cards', 'table']
 export const DENSITIES: readonly Density[] = ['compact', 'comfortable', 'spacious']
 export const CORNERS: readonly Corners[] = ['square', 'soft', 'round']
@@ -96,6 +99,7 @@ export interface DumbifySettings {
   surfaceBlur: number
 
   // Layout
+  level: Level
   layout: FeedLayout
   pageWidth: PageWidth
   sidebar: SidebarMode
@@ -109,6 +113,8 @@ export interface DumbifySettings {
   watchLayout: WatchLayout
   autoDescription: boolean
   autoComments: boolean
+
+  shortcuts: boolean
 }
 
 export const NO_WALLPAPER: WallpaperRef = {
@@ -120,7 +126,7 @@ export const DEFAULT_SETTINGS: DumbifySettings = {
   version: SETTINGS_VERSION,
   enabled: true,
 
-  mode: 'light',
+  mode: 'auto',
   lightTheme: DEFAULT_LIGHT_THEME,
   darkTheme: DEFAULT_DARK_THEME,
   accent: ACCENT_THEME,
@@ -147,6 +153,7 @@ export const DEFAULT_SETTINGS: DumbifySettings = {
   surfaceTint: '',
   surfaceBlur: 18,
 
+  level: 'calm',
   layout: 'list',
   pageWidth: 'standard',
   sidebar: 'expanded',
@@ -159,6 +166,8 @@ export const DEFAULT_SETTINGS: DumbifySettings = {
   watchLayout: 'classic',
   autoDescription: false,
   autoComments: false,
+
+  shortcuts: true,
 }
 
 /** The id an upload migrated out of the v1 settings object is filed under. */
@@ -323,6 +332,7 @@ export function normalizeSettings(input: unknown): DumbifySettings {
     surfaceTint: optionalColor(raw.surfaceTint),
     surfaceBlur: num(raw.surfaceBlur, 0, 40, d.surfaceBlur),
 
+    level: pick(raw.level, LEVELS, d.level),
     layout: pick(raw.layout, FEED_LAYOUTS, d.layout),
     pageWidth: pick(raw.pageWidth, PAGE_WIDTHS, d.pageWidth),
     sidebar: pick(raw.sidebar, SIDEBAR_MODES, d.sidebar),
@@ -335,6 +345,8 @@ export function normalizeSettings(input: unknown): DumbifySettings {
     watchLayout: pick(raw.watchLayout, WATCH_LAYOUTS, d.watchLayout),
     autoDescription: bool(raw.autoDescription, d.autoDescription),
     autoComments: bool(raw.autoComments, d.autoComments),
+
+    shortcuts: bool(raw.shortcuts, d.shortcuts),
   }
 }
 

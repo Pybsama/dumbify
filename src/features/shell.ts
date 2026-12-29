@@ -1,14 +1,15 @@
 import fontFaces from '../styles/fonts.css?raw'
 import type { Feature, NavigationState, Route } from '../types'
 import {
-  closeDrawer, isDrawerOpen, onAppearance, openDrawer, root, sidebar, topbar,
+  closeDrawer, currentSettings, isDrawerOpen, onAppearance, openDrawer, root, sidebar, topbar,
 } from '../core/UIEngine'
+import { systemPrefersDark } from '../core/appearance'
 import { linkTo, navigateTo } from '../core/PageManager'
 import type { DumbifySettings } from '../core/settings'
 import { h, setSwitch } from '../ui/dom'
 import { brandMark, icon } from '../ui/icons'
 import { NAV_LIBRARY, NAV_MAIN, ROUTE_ICONS, ROUTE_NAMES, isModKey, shortcutLabel, type NavItem } from '../ui/routes'
-import { closeViewMenu, openOptions, save, toggleViewMenu } from './view-menu'
+import { LAST_WIDTH, closeViewMenu, openOptions, recall, remember, save, toggleViewMenu } from './view-menu'
 
 // The @font-face rules live in styles/fonts.css; only the src URLs have to be built
 // here, because chrome.runtime.getURL is the sole way to get a path that resolves
@@ -48,8 +49,9 @@ function paintRoute(nav: NavigationState) {
   root.dataset.route = nav.route
   updateActiveLink()
   const name = ROUTE_NAMES[nav.route]
-  document.title = `${name} · Dumbify`
-  crumbLabel.textContent = nav.route === 'search' && nav.searchQuery ? nav.searchQuery : name
+  const words = nav.route === 'search' ? nav.searchQuery : null
+  document.title = `${words ? `${words} · ` : ''}${name} · Dumbify`
+  crumbLabel.textContent = words || name
   crumbIcon.replaceChildren(icon(ROUTE_ICONS[nav.route]))
   searchInput.value = nav.route === 'search' ? (nav.searchQuery ?? '') : ''
   closeDrawer()
@@ -75,16 +77,7 @@ function narrow(): boolean {
 const LAST_SHOWN = 'dumbify:sidebar-shown'
 
 function lastShown(): 'expanded' | 'rail' {
-  try {
-    return localStorage.getItem(LAST_SHOWN) === 'rail' ? 'rail' : 'expanded'
-  } catch {
-    return 'expanded'
-  }
-}
-
-function rememberShown(mode: DumbifySettings['sidebar']) {
-  if (mode === 'hidden') return
-  try { localStorage.setItem(LAST_SHOWN, mode) } catch { /* storage blocked */ }
+  return recall(LAST_SHOWN) === 'rail' ? 'rail' : 'expanded'
 }
 
 // Ctrl/Cmd+\ works both ways, as in Notion: a wide window flips between the sidebar and
@@ -103,12 +96,21 @@ function toggleSidebar() {
   save({ sidebar: 'hidden' })
 }
 
+// The mode this switch left Auto for. While it is still in use, switching back means Auto
+// again - if that gives the look asked for.
+const LEFT_AUTO = 'dumbify:left-auto'
+
 function toggleDarkMode() {
-  save({ mode: scheme === 'dark' ? 'light' : 'dark' })
+  const next = scheme === 'dark' ? 'light' : 'dark'
+  const { mode } = currentSettings()
+  const wasAuto = mode === 'auto' || recall(LEFT_AUTO) === mode
+  if (wasAuto && systemPrefersDark() === (next === 'dark')) return save({ mode: 'auto' })
+  remember(LEFT_AUTO, wasAuto ? next : '')
+  save({ mode: next })
 }
 
 function onKeyDown(e: KeyboardEvent) {
-  if (!isModKey(e) || e.altKey) return
+  if (!isModKey(e) || e.altKey || !currentSettings().shortcuts) return
   const key = e.key.toLowerCase()
   if (key === 'k' && !e.shiftKey) {
     e.preventDefault()
@@ -124,10 +126,14 @@ function onKeyDown(e: KeyboardEvent) {
 
 function navLink(item: NavItem): HTMLAnchorElement {
   const label = ROUTE_NAMES[item.route]
-  const link = h('a', { class: 'df-nav-link', title: label }, icon(ROUTE_ICONS[item.route]), h('span', { class: 'df-nav-label', text: label }))
+  const link = h('a', { class: 'df-nav-link', title: label, 'data-to': item.route }, icon(ROUTE_ICONS[item.route]), h('span', { class: 'df-nav-label', text: label }))
   linkTo(link, item.path)
   linkEls.push({ route: item.route, el: link })
   return link
+}
+
+function hint(key: string, shift = false): string {
+  return currentSettings().shortcuts ? ` (${shortcutLabel(key, shift)})` : ''
 }
 
 function paintSidebarToggle() {
@@ -136,7 +142,7 @@ function paintSidebarToggle() {
   const label = hidden ? 'Keep sidebar open' : rail ? 'Expand sidebar' : 'Hide sidebar'
   sidebarToggle.replaceChildren(icon(hidden || rail ? 'expand' : 'collapse'))
   sidebarToggle.setAttribute('aria-label', label)
-  sidebarToggle.title = `${label} (${shortcutLabel('\\')})`
+  sidebarToggle.title = label + hint('\\')
 }
 
 function buildSidebar() {
@@ -163,7 +169,7 @@ function buildSidebar() {
 
   darkSwitch = h('button', {
     class: 'df-nav-link', type: 'button', role: 'switch', 'aria-checked': 'false',
-    title: `Dark mode (${shortcutLabel('L', true)})`, onclick: toggleDarkMode,
+    onclick: toggleDarkMode,
   }, icon('moon'), h('span', { class: 'df-nav-label', text: 'Dark mode' }), h('span', { class: 'df-switch' }))
 
   const settingsBtn = h('button', { class: 'df-nav-link', type: 'button', title: 'Settings', onclick: openOptions },
@@ -202,7 +208,7 @@ function buildTopbar() {
   topbar.replaceChildren(drawerBtn, crumbs, form, h('div', { class: 'df-popover-anchor' }, viewBtn))
 }
 
-export const shellFeature: Feature = {
+export const shellFeature: Omit<Feature, 'update'> = {
   mount(nav: NavigationState) {
     injectFonts()
     buildSidebar()
@@ -213,8 +219,10 @@ export const shellFeature: Feature = {
     onAppearance((s, a) => {
       scheme = a.scheme
       setSwitch(darkSwitch, a.scheme === 'dark')
+      darkSwitch.title = `Dark mode${hint('L', true)}`
       sidebarMode = s.sidebar
-      rememberShown(s.sidebar)
+      if (s.sidebar !== 'hidden') remember(LAST_SHOWN, s.sidebar)
+      if (s.pageWidth !== 'full') remember(LAST_WIDTH, s.pageWidth)
       paintSidebarToggle()
     })
   },
@@ -222,10 +230,5 @@ export const shellFeature: Feature = {
   unmount() {
     closeViewMenu()
     document.removeEventListener('keydown', onKeyDown)
-  },
-
-  update(nav: NavigationState) {
-    closeViewMenu()
-    paintRoute(nav)
   },
 }

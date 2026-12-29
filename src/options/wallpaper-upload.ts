@@ -23,7 +23,7 @@ async function decodeImage(blob: Blob): Promise<ImageBitmap> {
   try {
     return await createImageBitmap(blob)
   } catch {
-    throw new Error('That image couldn’t be opened. It may be damaged or in a format Chrome can’t show.')
+    throw new Error('That image couldn’t be opened. It may be damaged or in a format your browser can’t show.')
   }
 }
 
@@ -82,7 +82,7 @@ async function processVideo(file: File, blob: Blob, mime: string): Promise<Proce
     try {
       await once(video, 'loadeddata', 20000)
     } catch {
-      throw new Error('Chrome couldn’t play that video. Try an MP4 (H.264) or WebM file.')
+      throw new Error('Your browser couldn’t play that video. Try an MP4 (H.264) or WebM file.')
     }
     const width = video.videoWidth
     const height = video.videoHeight

@@ -10,7 +10,6 @@ import type { DumbifySettings } from '../core/settings'
 type PreviewPage = 'feed' | 'watch'
 
 const FRAME_W = 1280
-const FRAME_H = 800
 
 export function createPreview(store: SettingsStore) {
   const iframe = h('iframe', {
@@ -52,11 +51,8 @@ export function createPreview(store: SettingsStore) {
   store.subscribe((s) => send(s))
 
   // Scale the desktop-sized frame to whatever width the column has.
-  const fit = () => {
-    const scale = viewport.clientWidth / FRAME_W
-    iframe.style.transform = `scale(${scale})`
-    viewport.style.height = `${Math.round(FRAME_H * scale)}px`
-  }
+  // Its height is the CSS's job: set here, it would resize the very box being watched.
+  const fit = () => { iframe.style.transform = `scale(${viewport.clientWidth / FRAME_W})` }
   new ResizeObserver(fit).observe(viewport)
 
   const tabs = h('div', { class: 'seg preview-tabs', role: 'radiogroup', 'aria-label': 'Preview page' })

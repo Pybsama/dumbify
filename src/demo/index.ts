@@ -16,7 +16,8 @@ import { isModKey } from '../ui/routes.ts'
 const framed = parent !== window
 const hash = new URLSearchParams(location.hash.slice(1))
 
-let settings: DumbifySettings = normalizeSettings(null)
+// Light, not Auto: a look then shows in the mode it is drawn in.
+let settings: DumbifySettings = { ...normalizeSettings(null), mode: 'light' }
 let page: 'feed' | 'watch' = 'feed'
 let video = 0
 
@@ -90,9 +91,10 @@ document.addEventListener('click', (e) => {
   } else if (t.closest('.df-nav-link')?.querySelector('.df-kbd')) {
     setDrawer(false)
     focusSearch()
-  } else {
-    const details = t.closest('summary')?.parentElement
-    if (details instanceof HTMLDetailsElement) details.open = !details.open
+  } else if (t.closest('summary')) {
+    update({ autoDescription: !settings.autoDescription })
+  } else if (t.closest('.df-comments-btn')) {
+    update({ autoComments: !settings.autoComments })
   }
 })
 
@@ -111,7 +113,7 @@ document.addEventListener('keydown', (e) => {
 const style = document.createElement('style')
 style.textContent = `
   #dumbify-root .df-item-row, #dumbify-root .df-brand, #dumbify-root .df-nav-link,
-  #dumbify-root .df-icon-btn, #dumbify-root summary, #dumbify-root .df-scrim { cursor: pointer !important; }
+  #dumbify-root .df-icon-btn, #dumbify-root summary, #dumbify-root .df-comments-btn, #dumbify-root .df-scrim { cursor: pointer !important; }
   #dumbify-root .df-search-input { cursor: text !important; }
 `
 document.head.appendChild(style)

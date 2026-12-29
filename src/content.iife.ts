@@ -1,30 +1,35 @@
-import { mountUI, unmountUI, renderSignedOut, paintEarly } from './core/UIEngine'
+import { mountUI, unmountUI, renderSignedOut, paintEarly, leftToYouTube } from './core/UIEngine'
 import { onNavigate, getNavigationState } from './core/PageManager'
 import type { Feature, NavigationState } from './types'
 import { isSignedIn } from './core/DataExtractor'
+import { blockYouTubeApp, prefetchLinks, restoreYouTubeApp } from './core/page-weight'
 import { shellFeature } from './features/shell'
 import { homeFeedFeature } from './features/home-feed'
 import { watchPageFeature } from './features/watch-page'
 
 let page: Feature | null = null
 
-// Shorts have no dedicated view: a single short plays through the normal watch
-// page, and the shorts feed itself has no equivalent here, so it falls back home.
-function redirectShorts(): boolean {
-  if (!/^\/shorts(\/|$)/.test(location.pathname)) return false
-  const id = location.pathname.match(/^\/shorts\/([\w-]{11})/)?.[1]
-  location.replace(id ? `https://www.youtube.com/watch?v=${id}` : 'https://www.youtube.com/')
+// A short or a live link plays through the normal watch page. The shorts feed itself has
+// no equivalent here, so it falls back home.
+function redirectToWatch(): boolean {
+  const id = location.pathname.match(/^\/(?:shorts|live)\/([\w-]{11})(?:\/|$)/)?.[1]
+  if (!id && !/^\/shorts(\/|$)/.test(location.pathname)) return false
+  const t = new URLSearchParams(location.search).get('t')
+  location.replace(id ? `/watch?v=${id}${t ? `&t=${encodeURIComponent(t)}` : ''}` : '/')
   return true
 }
 
 function sync(nav: NavigationState) {
-  if (redirectShorts()) return
-  // Every route but /watch - 'unknown' too, which it turns into a 404 or a redirect - is the feed.
+  if (redirectToWatch()) return
+  // Every route but /watch - 'unknown' too, which it turns into a message - is the feed.
   const next = nav.route === 'watch' ? watchPageFeature : homeFeedFeature
-  if (page) shellFeature.update(nav)
-  else shellFeature.mount(nav)
-  if (page === next) return page.update(nav)
-  page?.unmount()
+  if (page) {
+    // YouTube moved by itself, and the page's scripts still describe the first address.
+    if (page === next) page.update(nav)
+    else location.reload()
+    return
+  }
+  shellFeature.mount(nav)
   page = next
   page.mount(nav)
 }
@@ -33,6 +38,7 @@ function sync(nav: NavigationState) {
 // past us leaves a permanently blank youtube.com. This is the way back.
 function bailToYouTube(err: unknown) {
   console.error('[Dumbify] failed, falling back to YouTube:', err)
+  if (restoreYouTubeApp()) return
   document.documentElement.classList.add('df-failed')
   // The player lives inside our page by now: hand it back before the page goes.
   try { page?.unmount(); shellFeature.unmount() } catch { /* plain YouTube is still better than nothing */ }
@@ -67,8 +73,10 @@ function watchForLostContext() {
 function init() {
   try {
     watchForLostContext()
+    if (!isSignedIn() && restoreYouTubeApp()) return
     mountUI()
     if (!isSignedIn()) { renderSignedOut(); return }
+    prefetchLinks()
     onNavigate(safeSync)
   } catch (err) {
     bailToYouTube(err)
@@ -77,7 +85,8 @@ function init() {
   safeSync(getNavigationState())
 }
 
-if (!redirectShorts()) {
+if (!leftToYouTube() && !redirectToWatch()) {
+  blockYouTubeApp()
   // Before YouTube paints anything: the page colour of the reader's own theme, so a
   // dark theme's first frame is dark.
   paintEarly()

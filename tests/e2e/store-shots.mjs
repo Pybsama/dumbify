@@ -11,7 +11,9 @@ import { DEFAULT_SETTINGS } from '../../src/core/settings.ts'
 const out = resolve(process.argv[2] ?? 'store')
 mkdirSync(out, { recursive: true })
 const settle = (page, ms = 1000) => page.waitForTimeout(ms)
-const look = (id) => ({ ...DEFAULT_SETTINGS, ...lookPatch(LOOKS.find((l) => l.id === id), DEFAULT_SETTINGS) })
+// Light, not Auto: a look then sets the mode it is drawn in.
+const light = { ...DEFAULT_SETTINGS, mode: 'light' }
+const look = (id) => ({ ...light, ...lookPatch(LOOKS.find((l) => l.id === id), light) })
 const ink = { ...DEFAULT_SETTINGS, mode: 'dark', darkTheme: 'ink' }
 const font = readFileSync('docs/site/demo/fonts/inter-tight-400-latin.woff2').toString('base64')
 
@@ -89,7 +91,7 @@ try {
   const full = 'left: 50%; transform: translateX(-50%); top: 0; width: 1040px; height: 650px'
   const slides = {
     '1-hero': {
-      tag: 'Dumbify 2.0', title: 'YouTube, without the noise.', sub: 'No thumbnails, no autoplay, no clutter. Just what you came for.',
+      tag: 'Dumbify 2.1', title: 'YouTube, without the noise.', sub: 'No thumbnails, no autoplay, no clutter. Just what you came for.',
       stage: win('paper', full),
     },
     '2-looks': {
@@ -112,7 +114,7 @@ try {
         + win('popup', 'right: 110px; top: 0; width: 348px; height: auto'),
     },
     '6-promise': {
-      title: 'No trackers. No ads.<br>Free forever.', sub: 'Everything stays in your browser. No account, no server, nothing sent anywhere.',
+      title: 'No trackers. No ads.<br>Free forever.', sub: 'Your settings stay in your browser. We have no server to send them to.',
       stage: win('paper', 'left: 50%; transform: translateX(-50%); top: 150px; width: 1040px; height: 650px; opacity: .35')
         + `<div style="position: absolute; left: 0; right: 0; top: 150px; height: 300px; background: linear-gradient(#000 0%, transparent 100%)"></div>
         <div class="cards">${[
@@ -132,12 +134,14 @@ try {
     },
   }
 
-  const page = await h.context.newPage()
   const render = async (html, name, width, height) => {
+    // A page each: resizing one that has drawn already repeats its picture in the capture.
+    const page = await h.context.newPage()
     await page.setViewportSize({ width, height })
     await page.setContent(html)
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(out, `${name}.png`), scale: 'css' })
+    await page.close()
     console.log('saved', name)
   }
   for (const [name, s] of Object.entries(slides)) await render(slide(s), name, 1280, 800)
@@ -161,7 +165,7 @@ try {
   'promo-small-440x280', 440, 280)
   await render(`<style>${CSS} body { flex-direction: row; justify-content: space-between } .copy { text-align: left; padding: 0 0 0 90px; align-self: center }
     .stage { margin: 0; flex: none; width: 720px; height: 100% }</style>
-    <div class="copy"><span class="tag">Dumbify 2.0</span><h1>YouTube,<br>without the noise.</h1><p>Free and open source.</p></div>
+    <div class="copy"><span class="tag">Dumbify 2.1</span><h1>YouTube,<br>without the noise.</h1><p>Free and open source.</p></div>
     <div class="stage">${win('aurora', 'left: 0; top: 70px; width: 800px; height: 500px')}</div>`,
   'promo-marquee-1400x560', 1400, 560)
 

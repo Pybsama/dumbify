@@ -10,7 +10,9 @@ import { DEFAULT_SETTINGS } from '../../src/core/settings.ts'
 const out = resolve(process.argv[2] ?? 'docs/site/shots')
 mkdirSync(out, { recursive: true })
 const settle = (page, ms = 800) => page.waitForTimeout(ms)
-const withLook = (look) => ({ ...DEFAULT_SETTINGS, ...lookPatch(look, DEFAULT_SETTINGS) })
+// Light, not Auto: a look then sets the mode it is drawn in.
+const light = { ...DEFAULT_SETTINGS, mode: 'light' }
+const withLook = (look) => ({ ...light, ...lookPatch(look, light) })
 const ink = { ...DEFAULT_SETTINGS, mode: 'dark', darkTheme: 'ink' }
 
 const h = await launch({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })
@@ -39,7 +41,8 @@ async function save(page, name, opts = {}) {
 try {
   let p = await h.youtube('/')
   await p.waitForSelector('.df-item-row:not(.df-skeleton)')
-  for (const look of LOOKS) {
+  // The site shows Paper and Notebook in the live demo only.
+  for (const look of LOOKS.filter((l) => l.id !== 'paper' && l.id !== 'notebook')) {
     await h.setSettings(withLook(look))
     await settle(p, 1200)
     await save(p, `look-${look.id}`)
@@ -59,18 +62,11 @@ try {
   await p.waitForSelector('.df-item-row')
   for (const watchLayout of ['classic', 'theater', 'split']) {
     await p.evaluate((settings) => window.postMessage({ type: 'dumbify:preview', settings, page: 'watch', video: 0 }, location.origin),
-      { ...ink, watchLayout })
+      { ...ink, watchLayout, autoComments: true })
     await settle(p, 600)
     await save(p, `watch-${watchLayout}`)
   }
   await p.close()
-
-  await h.setSettings({ ...DEFAULT_SETTINGS, mode: 'dark', darkTheme: 'rose-pine', accent: 'pink' })
-  const o = await h.options('#appearance')
-  await o.waitForSelector('.looks')
-  await settle(o, 1000)
-  await save(o, 'settings')
-  await o.close()
 
   await h.setSettings(ink)
   const pop = await h.popup()

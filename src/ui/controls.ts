@@ -92,14 +92,13 @@ export function slider(
     'aria-label': opts.label,
   })
   const out = h('output', { class: 'range-value' })
-  const paintFill = () => {
-    const pct = ((Number(input.value) - opts.min) / (opts.max - opts.min)) * 100
-    input.style.setProperty('--fill', `${pct}%`)
+  const paint = (v: number) => {
+    out.textContent = opts.format(v)
+    input.style.setProperty('--fill', `${((v - opts.min) / (opts.max - opts.min)) * 100}%`)
   }
   input.addEventListener('input', () => {
     const v = Number(input.value)
-    out.textContent = opts.format(v)
-    paintFill()
+    paint(v)
     store.preview(opts.set(v))
   })
   const save = () => void store.commit(opts.set(Number(input.value)))
@@ -108,9 +107,10 @@ export function slider(
   input.addEventListener('pointerup', save)
   store.subscribe((s) => {
     const v = opts.get(s)
+    // A screen reader reads an <output> aloud each time it is written, changed or not.
+    if (out.textContent === opts.format(v)) return
     input.value = String(v)
-    out.textContent = opts.format(v)
-    paintFill()
+    paint(v)
   })
   return h('div', { class: 'range-wrap' }, input, out)
 }
@@ -213,10 +213,14 @@ export function accentPicker(store: SettingsStore, full = false): HTMLElement {
   wrap.appendChild(custom)
 
   store.subscribe((s) => {
-    const hasWall = wallpaperShowing(s) && isHex(s.wallpaper.vibrant)
-    wall.input.disabled = !hasWall
-    wall.el.title = hasWall ? 'From wallpaper' : 'From wallpaper - add a wallpaper first'
-    wall.el.style.setProperty('--swatch', hasWall ? s.wallpaper.vibrant : 'transparent')
+    const why = s.wallpaper.source === 'none' ? ' - choose a wallpaper first'
+      : !wallpaperShowing(s) ? ' - turn on Show wallpaper first'
+      : !isHex(s.wallpaper.vibrant) ? ' - no colour found in this wallpaper' : ''
+    const label = `From wallpaper${why}`
+    wall.input.disabled = !!why
+    wall.input.setAttribute('aria-label', label)
+    wall.el.querySelector<HTMLElement>('.swatch-face')!.title = label
+    wall.el.style.setProperty('--swatch', why ? 'var(--df-text-3)' : s.wallpaper.vibrant)
     const isCustom = isHex(s.accent)
     custom.classList.toggle('is-set', isCustom)
     if (isCustom) {

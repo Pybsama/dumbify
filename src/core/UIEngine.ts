@@ -1,4 +1,3 @@
-import '../styles/main.css'
 import { getSettings, getWallpaper, onSettingsChange, onUploadChange } from './storage'
 import {
   applyAppearance, computeAppearance, onSystemSchemeChange, prefersReducedMotion,
@@ -21,7 +20,7 @@ let layout: HTMLElement
 let wallpaper: WallpaperLayer | null = null
 
 let settings: DumbifySettings = DEFAULT_SETTINGS
-let appearance: Appearance = computeAppearance(DEFAULT_SETTINGS)
+let appearance: Appearance = computeAppearance(DEFAULT_SETTINGS, systemPrefersDark())
 let loaded = false
 const listeners = new Set<(s: DumbifySettings, a: Appearance) => void>()
 
@@ -94,6 +93,38 @@ export function paintEarly() {
   if (cached) document.documentElement.style.setProperty('--df-paint', cached.paint)
 }
 
+// ---- Normal YouTube, for one tab ----
+
+const NORMAL_TAB = 'dumbify:normal-youtube'
+
+/** Leaves this tab to YouTube until the reader comes back or closes it. */
+export function useNormalYouTube() {
+  try {
+    sessionStorage.setItem(NORMAL_TAB, '1')
+  } catch {
+    showToast('Couldn’t switch this tab. Turn Dumbify off from the toolbar instead.')
+    return
+  }
+  location.reload()
+}
+
+/** True in a tab left to YouTube, which then gets a button back and nothing else. */
+export function leftToYouTube(): boolean {
+  try {
+    if (!sessionStorage.getItem(NORMAL_TAB)) return false
+  } catch {
+    return false
+  }
+  document.documentElement.classList.add('df-failed')
+  const back = h('button', { class: 'df-return', type: 'button', text: 'Back to Dumbify', onclick: () => {
+    sessionStorage.removeItem(NORMAL_TAB)
+    location.reload()
+  } })
+  if (document.body) document.body.append(back)
+  else document.addEventListener('DOMContentLoaded', () => document.body.append(back))
+  return true
+}
+
 // ---- Applying settings ----
 
 function apply() {
@@ -115,7 +146,8 @@ export function mountUI() {
   document.body.style.overflow = 'hidden'
   document.body.style.overscrollBehaviorY = 'none'
 
-  root = h('div', { id: 'dumbify-root' })
+  // Our words are English, whatever language and direction YouTube's page is in.
+  root = h('div', { id: 'dumbify-root', dir: 'ltr', lang: 'en' })
   // Inline and !important: the stylesheet hides <body> with !important, and nothing
   // YouTube ships may pull the reading view out of its place over the page.
   root.style.setProperty('position', 'fixed', 'important')
@@ -135,12 +167,27 @@ export function mountUI() {
   content = h('div', { id: 'dumbify-content' })
   const scrim = h('div', { class: 'df-scrim', onclick: () => closeDrawer() })
 
-  sheet.append(topbar, cover, content)
+  const skip = h('button', { class: 'df-btn df-skip', type: 'button', text: 'Skip to content', onclick: () => {
+    content.tabIndex = -1
+    ;(content.querySelector<HTMLElement>('a.df-item-row') ?? content).focus()
+  } })
+
+  sheet.append(skip, topbar, cover, content)
   main.append(sheet)
   // The scrim shares .df-layout's stacking context with the drawer, beneath it.
   layout.append(scrim, sidebar, main)
-  root.append(backdrop, layout)
+  // Here from the start: most screen readers don't read a status that arrives with its text.
+  toasts = h('div', { role: 'status' })
+  root.append(backdrop, layout, toasts)
   document.body.appendChild(root)
+
+  // The document is locked, so Space, Page Down and the arrows need the sheet focused. Once
+  // only: a click on the page should not take focus from the player later.
+  if (document.activeElement === document.body) {
+    sheet.tabIndex = -1
+    sheet.focus()
+    sheet.addEventListener('blur', () => sheet.removeAttribute('tabindex'), { once: true })
+  }
 
   sheet.addEventListener('scroll', () => {
     root.classList.toggle('df-scrolled', sheet.scrollTop > 2)
@@ -171,7 +218,7 @@ export function mountUI() {
   })
 }
 
-// Full teardown, used as the failure path in content.ts: mountUI locks scrolling and
+// Full teardown, used as the failure path in content.iife.ts: mountUI locks scrolling and
 // repaints the page background, so removing the root alone would leave YouTube
 // unscrollable underneath.
 export function unmountUI() {
@@ -222,15 +269,16 @@ export function isDrawerOpen(): boolean {
 
 // ---- Shared bits of page ----
 
+let toasts: HTMLElement
 let toastTimer: number | null = null
 
-/** A brief message at the bottom of the window. */
-export function showToast(message: string) {
-  root.querySelector('.df-toast')?.remove()
-  const t = h('div', { class: 'df-toast', role: 'status', text: message })
-  root.appendChild(t)
+/** A brief message at the bottom of the window. One that offers an Undo stays longer. */
+export function showToast(message: string, undo?: () => void) {
+  const t = h('div', { class: 'df-toast' }, message,
+    undo ? h('button', { class: 'df-toast-action', type: 'button', text: 'Undo', onclick: () => { t.remove(); undo() } }) : null)
+  toasts.replaceChildren(t)
   if (toastTimer !== null) window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => t.remove(), 2600)
+  toastTimer = window.setTimeout(() => t.remove(), undo ? 8000 : 2600)
 }
 
 /** A centred state with an icon: nothing found, nothing here, and so on. */
@@ -242,6 +290,13 @@ export function emptyState(iconName: IconName, title: string, detail = ''): HTML
   )
 }
 
+/** The request failed, which is not the same as having nothing to show. */
+export function failedState(retry: () => void): HTMLElement {
+  const el = emptyState('info', 'Couldn’t load this', 'Check your connection, then try again.')
+  el.append(h('button', { class: 'df-btn', type: 'button', onclick: retry }, 'Try again'))
+  return el
+}
+
 export function renderNotFound(detail?: string) {
   content.appendChild(h('div', { class: 'df-404' },
     h('div', { class: 'df-page-icon' }, icon('search')),
@@ -251,10 +306,25 @@ export function renderNotFound(detail?: string) {
   ))
 }
 
+/** A real YouTube page - a post, a clip, account settings - that Dumbify doesn't draw. */
+export function renderNoView() {
+  content.append(h('div', { class: 'df-404' },
+    h('div', { class: 'df-page-icon' }, icon('info')),
+    h('p', { class: 'df-404-msg', text: 'Dumbify has no view for this page' }),
+    h('button', { class: 'df-btn df-btn-primary', type: 'button', onclick: useNormalYouTube }, 'Open it in normal YouTube'),
+    h('a', { class: 'df-btn', href: '/' }, icon('home'), 'Home'),
+  ))
+}
+
 // Signed-out gate: replaces the layout, since none of the features can render anything
 // useful without a session. The wallpaper stays - it is the reader's, not YouTube's.
 export function renderSignedOut() {
   layout.remove()
+  // The player is hidden, not gone: no sound with nothing on screen to stop it. A video
+  // wallpaper may play on.
+  const pause = (v: EventTarget | null) => { if (v instanceof HTMLVideoElement && !root.contains(v)) v.pause() }
+  document.querySelectorAll('video').forEach(pause)
+  document.addEventListener('play', (e) => pause(e.target), true)
   root.appendChild(h('div', { class: 'df-signin' },
     h('div', { class: 'df-page-icon' }, icon('user')),
     h('p', { class: 'df-signin-msg', text: 'Sign in to YouTube to use Dumbify.' }),
@@ -263,5 +333,6 @@ export function renderSignedOut() {
       class: 'df-btn df-btn-primary',
       href: `https://accounts.google.com/ServiceLogin?service=youtube&continue=${encodeURIComponent(location.href)}`,
     }, 'Sign in'),
+    h('button', { class: 'df-btn', type: 'button', onclick: useNormalYouTube }, 'Use normal YouTube'),
   ))
 }

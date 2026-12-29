@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/marquee.png" alt="Dumbify 2.0: YouTube, without the noise. A calm, text-first YouTube home feed." width="100%">
+  <img src="store/promo-marquee-1400x560.png" alt="Dumbify: YouTube, without the noise. A calm, text-first YouTube home feed." width="100%">
 </p>
 
 <p align="center">
@@ -27,6 +27,8 @@
 
 It isn't a separate site. Dumbify sits on top of `youtube.com` and reads YouTube's own data, so you stay signed in and subscriptions, history, likes and comments all still work. You just stop getting yelled at by the UI.
 
+You need to be signed in to YouTube to use the reading view, and Dumbify's own interface is in English only.
+
 ![Dumbify's home feed: a numbered, text-only list in the Paper theme](assets/readme/screenshots/home-list.png)
 
 | Cards over a frosted-glass wallpaper | Table layout, Mocha theme, serif |
@@ -44,7 +46,7 @@ YouTube's interface is built to maximize watch time, not to help you find a vide
 ### A quieter YouTube
 
 - 📝 **Text-first feeds.** Titles, channel, views and upload date, with no thumbnails, across home, search, channel pages, history, subscriptions and watch later.
-- 🎬 **A watch page that stops.** Title, description and comments. No autoplay, no end-screen suggestions, no "up next" sidebar.
+- 🎬 **A watch page that stops.** Title, description and comments. No autoplay, no end-screen suggestions, no "up next" sidebar. Only a playlist moves on to its next video.
 - 🔁 **Real, not read-only.** Subscribe, like, save to playlists, comment and reply, all through YouTube's own API with your signed-in session.
 - ⌨️ **Keyboard-driven.** `Ctrl/⌘ K` search, `Ctrl/⌘ \` sidebar, `Ctrl/⌘ Shift L` dark mode, `F` full-screen video.
 - ♾️ **Infinite scroll** through the real feed.
@@ -57,6 +59,7 @@ Curated rather than endless: every choice is one that looks right.
 - 🌗 **19 themes.** 8 light and 11 dark, from Paper and Sepia to Nord, Rosé Pine, Dracula and Gruvbox. Pick one for each mode and let **Auto** follow your system. Every theme is tested for WCAG contrast.
 - 🖍️ **Accents:** the theme's own, nine presets, any custom colour, or one taken from your wallpaper.
 - 🔤 **Type:** bundled Sans, Serif and Mono faces plus nine system styles; text size 12–32px and line spacing.
+- 🍃 **Two views:** **Calm**, or **Minimal** for just a search box, your subscriptions and the video: no recommendations, comments, Shorts or like button.
 - 🧱 **Layouts:** **List**, **Cards** or a dense **Table**; page width, sidebar style, corners and density; choose which details each video shows.
 - 📺 **Watch layouts:** **Classic**, **Theater** or **Split** (comments and playlist beside the video).
 - 🖼️ **Wallpapers:** your own image, **animated GIF**, WebP/APNG or short **MP4/WebM loop**, or a built-in gradient, pattern or slowly moving **Live** wallpaper. Behind the window or as a page cover, under **solid**, **frosted glass** or **clear** panels, with text that stays readable on whatever it sits on.
@@ -64,11 +67,11 @@ Curated rather than endless: every choice is one that looks right.
 
 ### Private by design
 
-No account, no server, no analytics, no ads. Your settings stay on your device and Dumbify only runs on `youtube.com`. Read the full [privacy policy](PRIVACY.md).
+No Dumbify account, no server, no analytics, no ads. Your settings stay on your device and Dumbify only runs on `youtube.com`. Read the full [privacy policy](PRIVACY.md).
 
 ## How it works
 
-Dumbify doesn't scrape the rendered page or replace YouTube's backend. On page load it reads the same `ytInitialData` / `ytInitialPlayerResponse` JSON YouTube itself uses to render, and calls the same InnerTube API YouTube's own frontend calls for pagination, subscribing and posting comments. Everything hits YouTube's real endpoints with your real session: no shadow account, no separate write path, and no data leaves your browser.
+Dumbify doesn't scrape the rendered page or replace YouTube's backend. On page load it reads the same `ytInitialData` / `ytInitialPlayerResponse` JSON YouTube itself uses to render, and calls the same InnerTube API YouTube's own frontend calls for pagination, subscribing and posting comments. Everything hits YouTube's real endpoints with your real session: no shadow account, no separate write path, and nothing is sent anywhere but YouTube.
 
 Built with TypeScript and Vite (via [`@crxjs/vite-plugin`](https://crxjs.dev/vite-plugin)), Manifest V3 and hand-written CSS. No UI framework and no runtime dependencies, just plain DOM.
 
@@ -148,7 +151,7 @@ To try it locally, serve `docs/` (`python3 -m http.server -d docs`): the demo ta
 
 ```
 src/
-  content.ts         content script entry: routes pages to features
+  content.iife.ts    content script entry: routes pages to features
   background.ts      service worker: content-script registration, settings migration, page-context data bridging
   core/
     settings.ts      every preference, its default, validation and the v1 → v2 migration

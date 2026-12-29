@@ -40,7 +40,8 @@ test('normalising is idempotent', () => {
 
 test('v1 defaults migrate to v2 defaults', () => {
   const s = normalizeSettings(V1_DEFAULTS)
-  assert.deepEqual(s, DEFAULT_SETTINGS)
+  // v1 always stored its theme, and a reader who has light keeps it.
+  assert.deepEqual(s, { ...DEFAULT_SETTINGS, mode: 'light' })
 })
 
 test('v1 night theme becomes dark mode', () => {
@@ -171,6 +172,9 @@ test('an upload reference keeps only safe, bounded fields', () => {
 })
 
 test('applySettingsPatch merges and re-validates', () => {
+  // The December test build had two more levels, and may have stored one.
+  assert.equal(normalizeSettings({ version: 2, level: 'full' }).level, 'calm')
+  assert.equal(normalizeSettings({ version: 2, level: 'minimal' }).level, 'minimal')
   const next = applySettingsPatch(DEFAULT_SETTINGS, { layout: 'cards', fontSize: 400 })
   assert.equal(next.layout, 'cards')
   assert.equal(next.fontSize, 32)

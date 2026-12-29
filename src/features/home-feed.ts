@@ -1,42 +1,41 @@
 import type { Feature, NavigationState, Video, Channel, Route } from '../types'
-import { content, renderNotFound, sheet, onAppearance, emptyState, showToast } from '../core/UIEngine'
-import { extractPageError, extractPageVideosWithContinuation, fetchFreshData, fetchBrowseContinuation, fetchSearchContinuation, fetchSearchResults, fetchChannelPage, fetchChannelPlaylists, fetchUserPlaylists, fetchPlaylistPage, setChannelSubscription } from '../core/DataExtractor'
-import type { SearchItem, PlaylistItem } from '../core/DataExtractor'
+import { content, renderNotFound, renderNoView, root, sheet, topbar, onAppearance, emptyState, failedState, showToast } from '../core/UIEngine'
+import { accountId, extractPageError, extractPageVideosWithContinuation, fetchFreshData, fetchBrowseContinuation, fetchSearchContinuation, fetchSearchResults, fetchChannelPage, fetchChannelPlaylists, fetchUserPlaylists, fetchPlaylistPage, setChannelSubscription } from '../core/DataExtractor'
+import type { FeedPage, SearchItem, PlaylistItem } from '../core/DataExtractor'
+import { dropPrefetched } from '../core/page-weight'
+import { savedList, saveList, type SavedList } from '../core/last-list'
 import { navigateTo, linkTo } from '../core/PageManager'
 import { wantsNewTab } from '../core/links'
-import { h, avatar } from '../ui/dom'
+import { h, avatar, enable } from '../ui/dom'
 import { UI_LOCALE } from '../ui/routes'
 import { icon, svg, type IconName } from '../ui/icons'
 import { setCrumbs } from './shell'
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const UNIT_DAYS: Record<string, number> = { s: 0, m: 0, h: 0, d: 1, w: 7, mo: 30, y: 365 }
 
-const UNIT_DAYS: Record<string, number> = { second: 0, minute: 0, hour: 0, day: 1, week: 7, month: 30, year: 365 }
-
-function parseRelativeDate(text: string): number {
-  const m = text.toLowerCase().match(/(\d+)\s*(second|minute|hour|day|week|month|year)/)
+// "5 days ago" or "5d ago" as days, or null for a date it can't read. The "ago" matters:
+// without it, the "3 S" of "vor 3 Stunden" would pass for seconds.
+function daysAgo(text: string): number | null {
+  const m = text.toLowerCase().match(/(\d+)\s*(mo|[smhdwy])[a-z]*\.?\s+ago\b/)
   if (m) return Number(m[1]) * UNIT_DAYS[m[2]]
-  if (/yesterday/i.test(text)) return 1
-  // Absolute date like "Jan 1, 2026"
-  const parsed = new Date(text).getTime()
-  return Number.isNaN(parsed) ? 0 : Math.max(0, Math.round((Date.now() - parsed) / 86400000))
+  if (/\byesterday\b/i.test(text)) return 1
+  const date = text.match(/[a-z]{3,9} \d{1,2}, \d{4}$/i)
+  const time = date ? new Date(date[0]).getTime() : NaN
+  return Number.isNaN(time) ? null : Math.max(0, Math.round((Date.now() - time) / 86400000))
 }
 
-function dateBucket(published: string): string {
-  if (!published) return 'Unknown'
-  const days = parseRelativeDate(published)
+const daysOld = (v: Video) => v.live || v.upcoming ? 0 : daysAgo(v.published)
+
+function dateBucket(v: Video): string {
+  if (v.live) return 'Live now'
+  if (v.upcoming) return 'Scheduled'
+  const days = daysOld(v)
+  if (days === null) return 'Unknown'
   if (days <= 0) return 'Today'
   if (days === 1) return 'Yesterday'
   if (days <= 7) return 'Past week'
   if (days <= 30) return 'Past month'
-  // Try to extract a month name from the published string
-  for (const m of MONTH_NAMES) {
-    if (published.toLowerCase().includes(m.toLowerCase())) return m
-  }
-  // Fallback: more than 30 days ago
-  const match = published.match(/(\w+)\s+\d{1,2},\s*\d{4}/)
-  if (match) return match[1]
-  return 'Older'
+  return v.published.match(/(\w+)\s+\d{1,2},\s*\d{4}/)?.[1] ?? 'Older'
 }
 
 function groupBy(videos: Video[], key: (v: Video) => string): Map<string, Video[]> {
@@ -51,7 +50,7 @@ function groupBy(videos: Video[], key: (v: Video) => string): Map<string, Video[
 
 // Named buckets first, then the months newest-first, then what has no usable date.
 function dateRank(label: string): number {
-  return ({ Today: 0, Yesterday: 1, 'Past week': 2, 'Past month': 3, Older: 5, Unknown: 6 })[label] ?? 4
+  return ({ 'Live now': 0, Scheduled: 1, Today: 2, Yesterday: 3, 'Past week': 4, 'Past month': 5, Older: 7, Unknown: 8 })[label] ?? 6
 }
 
 function greeting(now = new Date()): string {
@@ -101,7 +100,7 @@ function pageInfo(nav: NavigationState): PageInfo | null {
 }
 
 const EMPTY_COPY: Partial<Record<Route, [IconName, string, string]>> = {
-  home: ['home', 'No recommendations right now', 'YouTube didn’t send any. Try reloading the page.'],
+  home: ['home', 'No recommendations right now', 'YouTube sends none to a new account, or with watch history off. Try searching instead.'],
   subscriptions: ['subscriptions', 'No new videos', 'Nothing new from the channels you follow.'],
   history: ['history', 'No watch history yet', 'Videos you watch will show up here.'],
   'watch-later': ['clock', 'Nothing saved for later', 'Use Save on any video to add it here.'],
@@ -111,7 +110,8 @@ const EMPTY_COPY: Partial<Record<Route, [IconName, string, string]>> = {
   channel: ['film', 'No videos', 'This channel hasn’t posted anything here.'],
 }
 
-const SUBSCRIPTION_FILTERS = ['All', 'Today', 'Yesterday', 'Past week', 'Past month', 'By creator']
+// Each filter and the oldest it goes, in days.
+const DATE_FILTERS: Record<string, number> = { All: Infinity, Today: 0, 'Since yesterday': 1, 'This week': 7, 'This month': 30 }
 
 function renderPageHead(nav: NavigationState) {
   const info = pageInfo(nav)
@@ -125,21 +125,24 @@ function renderPageHead(nav: NavigationState) {
   ))
 }
 
-function renderFilterBar(onOption: (option: string) => void): HTMLElement {
-  const bar = h('div', { class: 'df-toolbar', role: 'toolbar', 'aria-label': 'Filter' })
-  SUBSCRIPTION_FILTERS.forEach((o, i) => {
-    const chip = h('button', { type: 'button', class: i === 0 ? 'df-chip df-active' : 'df-chip', text: o, 'aria-pressed': String(i === 0) })
-    chip.addEventListener('click', () => {
-      bar.querySelectorAll('.df-chip').forEach((el) => {
-        el.classList.toggle('df-active', el === chip)
-        el.setAttribute('aria-pressed', String(el === chip))
-      })
-      onOption(o)
-    })
-    bar.appendChild(chip)
+function renderFilterBar(onFilter: (filter: string) => void, onByCreator: (on: boolean) => void) {
+  const chip = (text: string, on = false) => h('button', { type: 'button', class: 'df-chip', text, 'aria-pressed': String(on) })
+  const dates = h('div', { class: 'df-toolbar-dates' }, ...Object.keys(DATE_FILTERS).map((o) => chip(o, o === 'All')))
+  dates.addEventListener('click', (e) => {
+    const picked = (e.target as Element).closest('.df-chip')
+    if (!picked) return
+    for (const el of dates.children) el.setAttribute('aria-pressed', String(el === picked))
+    onFilter(picked.textContent!)
   })
+  const byCreator = chip('Group by creator')
+  byCreator.addEventListener('click', () => {
+    const on = byCreator.getAttribute('aria-pressed') !== 'true'
+    byCreator.setAttribute('aria-pressed', String(on))
+    onByCreator(on)
+  })
+  const bar = h('div', { class: 'df-toolbar', role: 'toolbar', 'aria-label': 'Filter' }, dates, byCreator)
   content.appendChild(bar)
-  return bar
+  return { bar, dates }
 }
 
 // Channel names inside a row are a second link inside the row's own <a>. A plain
@@ -173,29 +176,42 @@ function channelLabel(v: Video): HTMLElement {
   return el
 }
 
+// A row is a link, and a link can't be a list item too, so each sits in one with no box.
+const listItem = (el: HTMLElement) => h('div', { class: 'df-item', role: 'listitem' }, el)
+
+const rowTitle = (text: string) => h('span', { class: 'df-item-title', role: 'heading', 'aria-level': '3', text })
+
+function progressText({ progress, duration }: Video): string {
+  if (!progress) return ''
+  // The credits are not worth going back for.
+  if (progress >= 95) return 'Watched'
+  const minutes = duration.split(':').reduce((sum, part) => sum * 60 + Number(part), 0) / 60
+  return minutes ? `${Math.ceil(minutes * (1 - progress / 100))} min left` : 'Partly watched'
+}
+
 function renderVideo(v: Video): HTMLElement {
   const row = h('a', { class: 'df-item-row' })
   linkTo(row, v.url)
 
-  const title = h('span', { class: 'df-item-title', text: v.title })
-
-  // Fixed order - channel, views, date - and absent fields simply not rendered, so the
+  // Fixed order - channel, views, date, progress - and absent fields simply not rendered, so the
   // separators (drawn in CSS) never leave a gap or a stray dot.
   const meta = h('span', { class: 'df-item-meta' })
   if (v.channel) meta.appendChild(channelLabel(v))
   if (v.views) meta.appendChild(h('span', { class: 'df-item-views', text: v.views }))
   if (v.published) meta.appendChild(h('span', { class: 'df-item-date', text: v.published }))
+  const progress = progressText(v)
+  if (progress) meta.appendChild(h('span', { class: 'df-item-progress', text: progress }))
 
   row.append(
     h('span', { class: 'df-item-number', 'aria-hidden': 'true' }),
-    h('span', { class: 'df-item-body' }, title, meta),
+    h('span', { class: 'df-item-body' }, rowTitle(v.title), meta),
     // Live streams have no length, and a badge inside the title was cut off by the
     // table layout's ellipsis - the length slot carries it instead.
     v.live
       ? h('span', { class: 'df-item-duration df-item-live', text: 'Live' })
       : h('span', { class: 'df-item-duration', text: v.duration }),
   )
-  return row
+  return listItem(row)
 }
 
 function renderPlaylistRow(p: PlaylistItem): HTMLElement {
@@ -205,10 +221,10 @@ function renderPlaylistRow(p: PlaylistItem): HTMLElement {
   if (p.videoCount) meta.appendChild(h('span', { class: 'df-item-count', text: p.videoCount }))
   row.append(
     h('span', { class: 'df-item-number', 'aria-hidden': 'true' }),
-    h('span', { class: 'df-item-body' }, h('span', { class: 'df-item-title', text: p.title }), meta),
+    h('span', { class: 'df-item-body' }, rowTitle(p.title), meta),
     h('span', { class: 'df-item-duration' }),
   )
-  return row
+  return listItem(row)
 }
 
 function skeletonRows(n = 8): DocumentFragment {
@@ -231,12 +247,14 @@ function tableHead(): HTMLElement {
   )
 }
 
-function dateGroup(label: string): { group: HTMLElement; count: HTMLElement } {
+function dateGroup(label: string) {
   const count = h('span', { class: 'df-group-count' })
+  const rows = h('div', { class: 'df-group-rows', role: 'list' })
   const group = h('div', { class: 'df-date-group' },
-    h('div', { class: 'df-date-group-header', role: 'heading', 'aria-level': '2' }, h('span', { text: label }), count),
+    label ? h('div', { class: 'df-date-group-header', role: 'heading', 'aria-level': '2' }, h('span', { text: label }), count) : null,
+    rows,
   )
-  return { group, count }
+  return { group, count, rows }
 }
 
 function withVerified<T extends HTMLElement>(el: T, ch: Channel): T {
@@ -248,7 +266,7 @@ function renderChannelCard(ch: Channel, banner = false): HTMLElement {
   const card = h('a', { class: banner ? 'df-channel-card df-channel-banner' : 'df-channel-card' })
   linkTo(card, `/channel/${ch.id}`)
   const body = h('span', { class: 'df-channel-card-body' },
-    withVerified(h('span', { class: 'df-channel-card-name', text: ch.name }), ch),
+    withVerified(h('span', { class: 'df-channel-card-name', role: 'heading', 'aria-level': '3', text: ch.name }), ch),
     h('span', { class: 'df-channel-card-meta', text: [ch.subscribers, ch.videoCount].filter(Boolean).join(' · ') || 'Channel' }),
   )
   if (ch.description) body.appendChild(h('span', { class: 'df-channel-card-desc', text: ch.description }))
@@ -312,9 +330,13 @@ async function handleSubscribeClick(btn: HTMLButtonElement, ch: Channel) {
   btn.disabled = true
   setSubUi(btn, want, ch.name)
   const ok = !!params && await setChannelSubscription(ch.id, want, params)
-  btn.disabled = false
+  enable(btn)
   if (ok) {
+    dropPrefetched()
     ch.subscribed = want
+    if (!want && ch.subParams) {
+      showToast(`Unsubscribed from ${ch.name}`, () => { if (!ch.subscribed && !btn.disabled) handleSubscribeClick(btn, ch) })
+    }
   } else {
     setSubUi(btn, !want, ch.name)
     showToast(`Couldn’t ${want ? 'subscribe to' : 'unsubscribe from'} ${ch.name}`)
@@ -382,72 +404,113 @@ function shortsBundle(): HTMLElement {
     ),
     h('span', { class: 'df-shorts-arrow', 'aria-hidden': 'true' }, icon('chevron')),
   )
-  return h('details', { class: 'df-shorts-bundle' }, summary, h('div', { class: 'df-shorts-items' }))
+  return h('details', { class: 'df-shorts-bundle' }, summary, h('div', { class: 'df-shorts-items', role: 'list' }))
 }
 
 function updateShortsCount(box: HTMLElement) {
-  const n = box.querySelectorAll('.df-shorts-items > .df-item-row').length
+  const n = box.querySelector('.df-shorts-items')!.childElementCount
   box.querySelector('.df-shorts-count')!.textContent = n === 1 ? '1 short' : `${n} shorts`
 }
 
+async function fetchPage(nav: NavigationState): Promise<FeedPage | null> {
+  switch (nav.route) {
+    case 'home': return extractPageVideosWithContinuation()
+    case 'search': return fetchSearchResults(nav.searchQuery ?? '')
+    case 'channel': return fetchChannelPage(nav.channelId ?? '')
+    case 'playlist': return fetchPlaylistPage(nav.playlistId ?? '')
+    case 'playlists': {
+      const playlists = await fetchUserPlaylists()
+      return playlists && { videos: [], token: null, playlists }
+    }
+    default: return fetchFreshData(nav.route)
+  }
+}
+
+/** The filters and the channel tab that are on. */
+const CHOSEN = '.df-chip[aria-pressed="true"], .df-tab[aria-selected="true"]'
+
 let stopFeed: (() => void) | null = null
+
+const isMinimal = () => root.dataset.level === 'minimal'
 
 export const homeFeedFeature: Feature = {
   mount(nav: NavigationState) {
     content.replaceChildren()
 
     // A page that genuinely doesn't exist gets the 404. A real YouTube page this
-    // extension simply has no view for (trending, gaming, account) goes home.
+    // extension simply has no view for (a post, a clip, account) says so.
     const pageError = extractPageError()
     if (pageError) {
       renderNotFound(pageError)
       return
     }
     if (nav.route === 'unknown') {
-      location.replace('/')
+      renderNoView()
       return
     }
 
+    const minimal = isMinimal()
+    // The settings can arrive, or change, after the page was drawn.
+    const redrawn = () => {
+      if (isMinimal() === minimal) return false
+      homeFeedFeature.unmount()
+      homeFeedFeature.mount(nav)
+      return true
+    }
+    if (minimal && nav.route === 'home') {
+      // The box is the top bar's own, which the stylesheet moves to the middle.
+      content.append(h('h1', { class: 'df-sr-only', text: 'Search YouTube' }))
+      if (document.activeElement === document.body || document.activeElement === sheet) topbar.querySelector('input')!.focus()
+      stopFeed = onAppearance(redrawn)
+      return
+    }
+    const noShorts = minimal && ['subscriptions', 'history', 'search'].includes(nav.route)
+
     renderPageHead(nav)
-    const toolbar = nav.route === 'subscriptions' ? renderFilterBar((option) => {
-      if (option === subscriptionsFilter) return
-      subscriptionsFilter = option
-      if (allSubscriptions.length) {
-        subscriptionGroups.clear()
-        list.replaceChildren()
-        appendSubscriptions(allSubscriptions)
-      }
-      fillWindow()
+    const toolbar = nav.route === 'subscriptions' ? renderFilterBar((filter) => {
+      if (filter === subscriptionsFilter) return
+      subscriptionsFilter = filter
+      regroupSubscriptions()
+    }, (on) => {
+      byCreator = on
+      regroupSubscriptions()
     }) : null
 
     const showsVideos = nav.route !== 'playlists'
     const head = tableHead()
     head.hidden = !showsVideos
-    const list = h('div', { id: 'df-feed', class: 'df-item-list', 'aria-busy': 'true' })
-    list.appendChild(skeletonRows())
-    content.append(head, list)
+    // These two are a list per date group instead.
+    const grouped = nav.route === 'subscriptions' || nav.route === 'history'
+    const list = h('div', { id: 'df-feed', class: 'df-item-list', role: grouped ? null : 'list', 'aria-busy': 'true' })
+    const foot = h('div', { class: 'df-list-foot', role: 'status' })
+    content.append(head, list, foot)
 
-    let continuationToken: string | null = null
+    // Everything loaded so far, and the token for what comes next.
+    let page: FeedPage | null = null
+    // The list on screen: the page itself, or a channel's Popular list, which pages apart.
+    let feed: FeedPage | null = null
+    let popularLoad: Promise<FeedPage | null> | null = null
     let cancelled = false
     let loadingMore = false
-    let feedExhausted = false
-    let initialLoadDone = false
+    let moreFailed = false
     const videoIds = new Set<string>()
     const channelIds = new Set<string>()
     let featuredChannelId: string | null = null
-    const channelVideos: Video[] = []
     let aboutEl: HTMLElement | null = null
     let tabsEl: HTMLElement | null = null
     let currentTab = 'videos'
-    let playlists: Promise<PlaylistItem[]> | null = null
     let historyBucket: string | null = null
-    let historyGroup: HTMLElement | null = null
+    let historyRows: HTMLElement | null = null
     let historyCount: HTMLElement | null = null
     let historyGroupSize = 0
-    let subscriptionsFilter: string = 'All'
+    let subscriptionsFilter = 'All'
+    let byCreator = false
     const allSubscriptions: Video[] = []
     const subscriptionGroups = new Map<string, ReturnType<typeof dateGroup> & { size: number; age: number }>()
-    let lastPublished = ''
+    let lastDays = 0
+    // False until some video's date can be read. YouTube in another language sends none.
+    let hasDates = false
+    let emptyPages = 0
     const creatorOptions = new Map<string, HTMLOptionElement>()
     let creatorSelect: HTMLSelectElement | null = null
 
@@ -455,34 +518,24 @@ export const homeFeedFeature: Feature = {
     const nearEnd = () => sc.scrollHeight - sc.scrollTop - sc.clientHeight < 800
 
     const onScroll = () => {
-      if (cancelled || loadingMore || feedExhausted || !initialLoadDone) return
+      if (cancelled || loadingMore || moreFailed || popularLoad || !feed?.token) return
       if (currentTab === 'about' || currentTab === 'playlists' || pastRange()) return
       if (nearEnd()) loadMore()
     }
 
     // Newest first: once the feed is older than the chosen range, no later page adds to it.
-    const pastRange = () => {
-      const range = SUBSCRIPTION_FILTERS.indexOf(subscriptionsFilter)
-      if (range < 1 || range > 4) return false
-      const oldest = SUBSCRIPTION_FILTERS.indexOf(dateBucket(lastPublished))
-      return oldest === -1 || oldest > range
-    }
+    const pastRange = () => emptyPages >= 2 || lastDays > DATE_FILTERS[subscriptionsFilter]
 
     // Scrolling is what asks for more, so a first page too short to scroll never asked:
     // on a tall window, or in the card layout, the feed simply stopped. Keep loading
     // until the page is taller than the window or the feed runs out.
     const fillWindow = () => { requestAnimationFrame(onScroll) }
 
-    function finishLoading() {
-      list.removeAttribute('aria-busy')
-      list.querySelectorAll('.df-skeleton').forEach((el) => el.remove())
-    }
-
-    // A subscription list of any size makes "By creator" a wall of headings to scroll
+    // A subscription list of any size makes "Group by creator" a wall of headings to scroll
     // through. The picker is the browser's own select - type-ahead and long-list
     // handling for free - and picking a creator goes straight to their channel.
     function updateCreatorSelect(videos: Video[]) {
-      if (subscriptionsFilter !== 'By creator') {
+      if (!byCreator) {
         creatorOptions.clear()
         creatorSelect?.remove()
         creatorSelect = null
@@ -498,7 +551,7 @@ export const homeFeedFeature: Feature = {
           if (id) navigateTo(`/channel/${id}`)
         }
         creatorSelect.appendChild(h('option', { value: '', text: 'Go to creator…' }))
-        toolbar?.appendChild(creatorSelect)
+        toolbar?.bar.appendChild(creatorSelect)
       }
       // Only creators we have a channel id for - the rest are nowhere to route to.
       let changed = false
@@ -518,29 +571,40 @@ export const homeFeedFeature: Feature = {
       }
     }
 
+    function regroupSubscriptions() {
+      if (!allSubscriptions.length) return
+      emptyPages = 0
+      subscriptionGroups.clear()
+      list.replaceChildren()
+      appendSubscriptions(allSubscriptions)
+      fillWindow()
+    }
+
     // A continuation can extend several groups. Leave their rows in place so that
     // paging doesn't take focus away from a link. Only a filter change starts over.
     function appendSubscriptions(videos: Video[]) {
       updateCreatorSelect(videos)
-      const byCreator = subscriptionsFilter === 'By creator'
-      const page = groupBy(videos, (v) => byCreator ? v.channel || 'Unknown' : dateBucket(v.published))
+      const oldest = hasDates ? DATE_FILTERS[subscriptionsFilter] : Infinity
+      const shown = videos.filter((v) => (daysOld(v) ?? Infinity) <= oldest)
+      emptyPages = shown.length ? 0 : emptyPages + 1
+      const page = groupBy(shown, (v) => byCreator ? v.channel || 'Unknown' : hasDates ? dateBucket(v) : '')
       const before = subscriptionGroups.size
       for (const [label, items] of page) {
-        if (!byCreator && subscriptionsFilter !== 'All' && label !== subscriptionsFilter) continue
         let bucket = subscriptionGroups.get(label)
         if (!bucket) {
-          const age = byCreator ? 0 : Math.min(...items.map((v) => parseRelativeDate(v.published)))
+          const age = byCreator ? 0 : Math.min(...items.map((v) => daysOld(v) ?? 0))
           bucket = { ...dateGroup(label), size: 0, age }
           subscriptionGroups.set(label, bucket)
         }
-        bucket.group.append(...items.map(renderVideo))
+        bucket.rows.append(...items.map(renderVideo))
         bucket.size += items.length
         bucket.count.textContent = String(bucket.size)
       }
       if (!subscriptionGroups.size) {
-        list.appendChild(emptyState('clock', `Nothing from ${subscriptionsFilter.toLowerCase()}`, 'Try a wider range.'))
+        const when = subscriptionsFilter.toLowerCase()
+        list.appendChild(emptyState('clock', `Nothing ${when.startsWith('since') ? '' : 'from '}${when}`, 'Try a wider range.'))
       } else if (subscriptionGroups.size !== before) {
-        // Creators can arrive out of order, and a live video's Unknown group belongs last.
+        // Creators can arrive out of order, and a page can start a group that belongs above the others.
         const ordered = [...subscriptionGroups].sort(([a, x], [b, y]) =>
           byCreator ? a.localeCompare(b) : dateRank(a) - dateRank(b) || x.age - y.age)
         ordered.forEach(([, { group }], i) => {
@@ -555,56 +619,54 @@ export const homeFeedFeature: Feature = {
     // an expanded Shorts bundle survives the next scroll page.
     function appendHistoryVideo(v: Video) {
       const bucket = v.watchedOn ?? ''
-      if (bucket && bucket !== historyBucket) {
+      if (!historyRows || (bucket && bucket !== historyBucket)) {
         historyBucket = bucket
         const made = dateGroup(bucket)
-        historyGroup = made.group
+        historyRows = made.rows
         historyCount = made.count
         historyGroupSize = 0
-        list.appendChild(historyGroup)
+        list.appendChild(made.group)
       }
       historyGroupSize++
       if (historyCount) historyCount.textContent = String(historyGroupSize)
-      const target: HTMLElement = historyGroup ?? list
-      if (!v.short) { target.appendChild(renderVideo(v)); return }
+      if (!v.short) { historyRows.appendChild(renderVideo(v)); return }
       // Reuse the trailing bundle so a run split across two scroll pages stays one row.
-      const last = target.lastElementChild
-      const box = last?.classList.contains('df-shorts-bundle')
-        ? (last as HTMLElement)
-        : target.appendChild(shortsBundle())
+      const last = historyRows.lastElementChild?.querySelector<HTMLElement>('.df-shorts-bundle')
+      const box = last ?? shortsBundle()
+      if (!last) historyRows.appendChild(listItem(box))
       box.querySelector('.df-shorts-items')!.appendChild(renderVideo(v))
       updateShortsCount(box)
     }
 
-    // Returns how many items were actually new, so loadMore can tell real progress
-    // from a page that only repeated what we already have.
-    function appendVideos(videos: Video[]): number {
-      if (!initialLoadDone) finishLoading()
+    function appendVideos(newVids: Video[]) {
       if (list.firstElementChild?.classList.contains('df-empty')) list.replaceChildren()
-      const newVids = videos.filter((v) => !videoIds.has(v.id))
-      newVids.forEach((v) => videoIds.add(v.id))
+      if (noShorts) newVids = newVids.filter((v) => !v.short)
+      if (!newVids.length) return
       if (nav.route === 'subscriptions') {
+        const hadDates = hasDates
         for (const v of newVids) {
           allSubscriptions.push(v)
-          if (v.published) lastPublished = v.published
+          const days = daysAgo(v.published)
+          if (days !== null) { lastDays = days; hasDates = true }
         }
-        appendSubscriptions(newVids)
+        toolbar!.dates.hidden = !hasDates
+        if (hasDates !== hadDates) regroupSubscriptions()
+        else appendSubscriptions(newVids)
       } else if (nav.route === 'history') {
         newVids.forEach(appendHistoryVideo)
       } else {
-        if (nav.route === 'channel') channelVideos.push(...newVids)
-        if (currentTab === 'popular') rerenderChannelList()
-        else if (currentTab === 'videos') {
+        if (currentTab === 'popular' && feed === page) rerenderChannelList()
+        else if (currentTab === 'videos' || currentTab === 'popular') {
           // Only the playlist routes have an id here: a video opened from one keeps its place in it.
           list.append(...newVids.map((v) => renderVideo(
             nav.playlistId && !v.url.includes('list=') ? { ...v, url: `${v.url}&list=${nav.playlistId}` } : v)))
         }
       }
-      return newVids.length
     }
 
+    // Returns how many items were actually new, so loadMore can tell real progress
+    // from a page that only repeated what we already have.
     function appendSearchItems(items: SearchItem[]): number {
-      finishLoading()
       if (list.querySelector('.df-empty')) list.replaceChildren()
       const channels: Channel[] = []
       const videos: Video[] = []
@@ -620,34 +682,62 @@ export const homeFeedFeature: Feature = {
           videos.push(item.video)
         }
       }
-      channels.forEach((c) => list.appendChild(renderChannelCard(c)))
-      videos.forEach((v) => list.appendChild(renderVideo(v)))
+      channels.forEach((c) => list.appendChild(listItem(renderChannelCard(c))))
+      for (const v of videos) if (!noShorts || !v.short) list.appendChild(renderVideo(v))
       return channels.length + videos.length
     }
 
     function rerenderChannelList() {
-      const shown = currentTab === 'popular'
-        ? [...channelVideos].sort((a, b) => parseViews(b.views) - parseViews(a.views))
-        : channelVideos
+      const { videos } = feed!
+      const shown = currentTab === 'popular' && feed === page
+        ? [...videos].sort((a, b) => parseViews(b.views) - parseViews(a.views))
+        : videos
       if (shown.length) list.replaceChildren(...shown.map(renderVideo))
       else showEmpty()
     }
 
     function renderPlaylists(items: PlaylistItem[]) {
-      finishLoading()
       list.replaceChildren(...items.length
         ? items.map(renderPlaylistRow)
         : [emptyState('playlists', 'No playlists to show')])
     }
 
     async function loadPlaylists() {
-      list.replaceChildren(skeletonRows(5))
-      playlists ??= fetchChannelPlaylists(nav.channelId ?? '').catch(() => [])
-      const items = await playlists
-      if (!cancelled && currentTab === 'playlists') renderPlaylists(items)
+      if (page && !page.playlists) {
+        list.replaceChildren(skeletonRows(5))
+        page.playlists = await fetchChannelPlaylists(nav.channelId ?? '').catch(() => null) ?? undefined
+        if (cancelled || currentTab !== 'playlists') return
+      }
+      if (page?.playlists) renderPlaylists(page.playlists)
+      else list.replaceChildren(failedState(loadPlaylists))
+    }
+
+    function showFeed(next: FeedPage) {
+      if (next === feed) return
+      feed = next
+      moreFailed = false
+      settle()
+    }
+
+    async function loadPopular() {
+      const main = page!
+      if (!main.popular && main.popularToken) {
+        list.replaceChildren(skeletonRows())
+        popularLoad ??= fetchBrowseContinuation(main.popularToken).catch(() => null)
+        const popular = await popularLoad
+        popularLoad = null
+        if (cancelled) return
+        if (popular?.videos.length) main.popular = popular
+        fillWindow()
+        if (currentTab !== 'popular') return
+      }
+      // Without YouTube's own ranking, sort what is loaded.
+      showFeed(main.popular ?? main)
+      rerenderChannelList()
     }
 
     function setTab(tab: string) {
+      if (tab === currentTab) return
       currentTab = tab
       tabsEl?.querySelectorAll<HTMLElement>('.df-tab').forEach((el) => {
         const on = el.dataset.tab === tab
@@ -656,8 +746,12 @@ export const homeFeedFeature: Feature = {
       })
       if (aboutEl) aboutEl.hidden = tab !== 'about'
       list.hidden = tab === 'about'
-      head.hidden = tab === 'about' || tab === 'playlists'
-      if (tab === 'popular' || tab === 'videos') rerenderChannelList()
+      head.hidden = foot.hidden = tab === 'about' || tab === 'playlists'
+      if (tab === 'videos') {
+        showFeed(page!)
+        rerenderChannelList()
+      }
+      if (tab === 'popular') loadPopular()
       if (tab === 'playlists') loadPlaylists()
     }
 
@@ -687,63 +781,99 @@ export const homeFeedFeature: Feature = {
     }
 
     function showEmpty() {
-      finishLoading()
       const [iconName, title, detail] = EMPTY_COPY[nav.route] ?? ['film', 'No videos to show', '']
       const text = nav.route === 'search' && nav.searchQuery ? `Nothing matched “${nav.searchQuery}”. Try different words.` : detail
       list.replaceChildren(emptyState(iconName, title, text))
     }
 
     async function loadMore() {
+      const from = feed!
       loadingMore = true
-      let added = 0
-      try {
-        const result = nav.route === 'search'
-          ? await fetchSearchContinuation(continuationToken!)
-          : await fetchBrowseContinuation(continuationToken!)
-        if (cancelled) return
-        continuationToken = result.token
-        added = 'items' in result ? appendSearchItems(result.items) : appendVideos(result.videos)
-        // A fetch that yields nothing new means we are at the end of what this route
-        // can page through. Stop, rather than letting the unchanged page height keep
-        // the bottom-of-feed check true and refetch on every further scroll event.
-        if (added === 0 || !continuationToken) feedExhausted = true
-      } finally {
-        loadingMore = false
+      moreFailed = false
+      foot.replaceChildren()
+      const loading = [...skeletonRows(2).children]
+      list.append(...loading)
+      const more = nav.route === 'search' ? fetchSearchContinuation : fetchBrowseContinuation
+      const result = await more(from.token!).catch(() => null)
+      if (cancelled) return
+      loading.forEach((row) => row.remove())
+      loadingMore = false
+      // The reader may have changed tabs meanwhile, so this can belong to the other list.
+      const onScreen = from === feed
+      if (!result) {
+        if (!onScreen) return fillWindow()
+        // Only the button asks again, and not every scroll.
+        moreFailed = true
+        foot.replaceChildren('Couldn’t load more.', h('button', { class: 'df-btn', type: 'button', onclick: retryMore }, 'Try again'))
+        return
       }
-      if (added > 0) fillWindow()
+      const known = new Set(from.videos.map((v) => v.id))
+      const videos = result.videos.filter((v) => !known.has(v.id))
+      from.videos.push(...videos)
+      from.items?.push(...result.items ?? [])
+      const added = result.items ? appendSearchItems(result.items) : videos.length
+      if (videos.length && onScreen) appendVideos(videos)
+      // A fetch that yields nothing new means we are at the end of what this route
+      // can page through. Stop, rather than letting the unchanged page height keep
+      // the bottom-of-feed check true and refetch on every further scroll event.
+      from.token = added ? result.token : null
+      settle()
     }
 
-    function finishFirstPage() {
-      initialLoadDone = true
-      feedExhausted = !continuationToken
+    function settle() {
+      foot.textContent = feed!.token ? '' : 'That’s everything'
       fillWindow()
     }
 
-    async function doLoad() {
-      let videos: Video[] = []
-      if (nav.route === 'home') {
-        const result = await extractPageVideosWithContinuation()
-        videos = result.videos
-        continuationToken = result.continuation
-      } else if (nav.route === 'search') {
-        const result = await fetchSearchResults(nav.searchQuery ?? '')
-        videos = result.videos
-        continuationToken = result.continuation
-        if (cancelled) return
-        featuredChannelId = result.channels[0]?.id ?? null
-        if (featuredChannelId) head.before(renderChannelCard(result.channels[0], true))
-        if (result.items?.length) {
-          appendSearchItems(result.items)
-          finishFirstPage()
-          return
-        }
-      } else if (nav.route === 'channel') {
-        const result = await fetchChannelPage(nav.channelId ?? '')
-        if (cancelled) return
-        const channelName = result.channel?.name || result.videos[0]?.channel || 'Channel'
-        const channel = result.channel ?? {
+    function retryMore() {
+      // The button is about to go: from the last row, Tab carries on into the new ones.
+      [...list.querySelectorAll('a')].at(-1)?.focus({ preventScroll: true })
+      void loadMore()
+    }
+
+    const showFailed = () => list.replaceChildren(failedState(() => load(null)))
+
+    const load = (saved: SavedList | null) => {
+      doLoad(saved).then(() => { if (saved) putBack(saved) }).catch(() => { if (!cancelled) showFailed() })
+    }
+
+    function putBack({ view, open, scroll }: SavedList) {
+      const chosen = [...content.querySelectorAll<HTMLElement>(CHOSEN)]
+      for (const el of content.querySelectorAll<HTMLElement>('.df-chip, .df-tab')) {
+        if (view.includes(el.textContent) && !chosen.includes(el)) el.click()
+      }
+      list.querySelectorAll('details').forEach((box, i) => { box.open = open[i] })
+      sc.scrollTop = scroll
+    }
+
+    const onLeave = () => {
+      if (page) saveList(accountId(), {
+        page,
+        view: [...content.querySelectorAll(CHOSEN)].map((el) => el.textContent),
+        open: [...list.querySelectorAll('details')].map((box) => box.open),
+        scroll: sc.scrollTop,
+      })
+    }
+
+    async function doLoad(saved: SavedList | null) {
+      if (!saved) {
+        list.setAttribute('aria-busy', 'true')
+        list.replaceChildren(skeletonRows())
+      }
+      page = saved ? saved.page : await fetchPage(nav).catch(() => null)
+      if (cancelled) return
+      list.removeAttribute('aria-busy')
+      list.replaceChildren()
+      if (!page) return showFailed()
+      feed = page
+      if (nav.route === 'playlists') {
+        renderPlaylists(page.playlists ?? [])
+        return
+      }
+      if (nav.route === 'channel') {
+        const channel = page.channel ?? {
           id: nav.channelId ?? '',
-          name: channelName,
+          name: page.videos[0]?.channel || 'Channel',
           handle: '',
           subscribers: '',
           videoCount: '',
@@ -752,54 +882,42 @@ export const homeFeedFeature: Feature = {
         }
         setCrumbs(channel.name)
         document.title = `${channel.name} · Dumbify`
-        renderChannelHead(channel, result.videos, head)
+        renderChannelHead(channel, page.videos, head)
         renderChannelTabs(head)
         renderChannelAbout(channel, head)
-        videos = result.videos
-        continuationToken = result.continuation
-      } else if (nav.route === 'playlists') {
-        const items = await fetchUserPlaylists()
-        if (cancelled) return
-        renderPlaylists(items)
-        return
-      } else if (nav.route === 'playlist') {
-        const playlistId = nav.playlistId ?? ''
-        const result = await fetchPlaylistPage(playlistId)
-        if (cancelled) return
-        if (result.title) {
-          content.querySelector('.df-page-title')!.textContent = result.title
-          setCrumbs(result.title)
-          document.title = `${result.title} · Dumbify`
-        }
-        videos = result.videos
-        continuationToken = result.token
-      } else {
-        const result = await fetchFreshData(nav.route)
-        videos = result?.videos ?? []
-        continuationToken = result?.token ?? null
+      } else if (page.title) {
+        content.querySelector('.df-page-title')!.textContent = page.title
+        setCrumbs(page.title)
+        document.title = `${page.title} · Dumbify`
+      }
+      const featured = page.items?.find((i) => i.kind === 'channel')?.channel
+      if (featured) {
+        featuredChannelId = featured.id
+        head.before(renderChannelCard(featured, true))
       }
 
-      if (cancelled) return
+      if (page.items?.length) appendSearchItems(page.items)
+      else if (page.videos.length) appendVideos(page.videos)
+      else showEmpty()
+      settle()
 
-      if (videos.length) {
-        appendVideos(videos)
-      } else {
-        showEmpty()
-      }
-
-      finishFirstPage()
+      // Back returns to the tab that was left, whatever the address says.
+      const startTab = !saved && nav.route === 'channel' && location.pathname.match(/\/(about|playlists)\/?$/)
+      if (startTab) setTab(startTab[1])
     }
 
     sc.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pagehide', onLeave)
     // A layout switch (list to cards, say) changes how tall the page is.
-    const offAppearance = onAppearance(fillWindow)
+    const offAppearance = onAppearance(() => { if (!redrawn()) fillWindow() })
     stopFeed = () => {
       cancelled = true
       sc.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', onLeave)
       offAppearance()
     }
 
-    doLoad().catch(() => { if (!cancelled) showEmpty() })
+    load(savedList(accountId()))
   },
 
   unmount() {
@@ -808,8 +926,7 @@ export const homeFeedFeature: Feature = {
     content.replaceChildren()
   },
 
-  update(nav: NavigationState) {
-    this.unmount()
-    this.mount(nav)
+  update() {
+    location.reload()
   },
 }

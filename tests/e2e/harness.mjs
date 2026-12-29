@@ -39,7 +39,8 @@ export async function launch({ colorScheme = 'light', reducedMotion = 'no-prefer
     // Any other Chromium build, when Playwright's own can't be downloaded.
     executablePath: process.env.CHROMIUM_PATH || undefined,
     headless: true,
-    args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`],
+    // Prefetches from speculation rules bypass context.route, so names must not resolve.
+    args: ['--host-resolver-rules=MAP * ~NOTFOUND', `--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`],
     viewport,
     deviceScaleFactor,
     colorScheme,

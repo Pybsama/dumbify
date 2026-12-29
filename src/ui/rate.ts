@@ -13,3 +13,5 @@ export const RATE_URL = location.protocol === 'moz-extension:'
   : EDGE
     ? 'https://microsoftedge.microsoft.com/addons/search/dumbify'
     : 'https://chromewebstore.google.com/detail/dumbify-customizable-text/lhnjjldhbllcdfdldeacdgalkkofhicf/reviews'
+
+export const ISSUES_URL = 'https://github.com/ednrb/dumbify/issues'

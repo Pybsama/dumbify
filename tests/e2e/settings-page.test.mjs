@@ -76,6 +76,8 @@ describe('settings page', { skip }, () => {
   test('the live preview stays in view at every width, floating - and tuckable - when narrow', async () => {
     const o = await h.options('#typography')
     const viewport = o.locator('.app-preview .preview-viewport')
+    // Chrome lists "ResizeObserver loop" on the extension's Errors page.
+    await o.evaluate(() => { window.errors = []; addEventListener('error', (e) => window.errors.push(e.message)) })
     for (const width of [1440, 1280, 1100, 1024, 900]) {
       await o.setViewportSize({ width, height: 860 })
       await o.evaluate(() => document.getElementById('layout').scrollIntoView())
@@ -83,6 +85,7 @@ describe('settings page', { skip }, () => {
       const r = await viewport.boundingBox()
       assert.ok(r && r.y >= 58 && r.y + r.height <= 860 && r.height > 120, `${width}px: preview at ${JSON.stringify(r)}`)
     }
+    assert.deepEqual(await o.evaluate(() => window.errors), [])
     // Icons only, with the names still there for screen readers and tooltips.
     const label = await o.locator('.nav-item .nav-label').first().boundingBox()
     assert.ok(label.width <= 1, 'section names hidden visually at 1024px')
@@ -111,6 +114,7 @@ describe('settings page', { skip }, () => {
   })
 
   test('a look applies in one click, is marked while it holds, and undoes', async () => {
+    await h.setSettings({ ...V2, mode: 'light' })
     const o = await h.options('#appearance')
     const paper = o.locator('.look', { hasText: 'Paper' })
     const terminal = o.locator('.look', { hasText: 'Terminal' })
@@ -132,6 +136,18 @@ describe('settings page', { skip }, () => {
       return s?.font === 'sans' && s.layout === 'list' && s.mode === 'light'
     }, { what: 'undone' })
     assert.equal(await paper.getAttribute('aria-pressed'), 'true')
+  })
+
+  test('on Auto, a look says when it comes out light or dark unlike its picture', async () => {
+    await h.setSettings({ ...V2, mode: 'auto' })
+    const o = await h.options('#appearance')
+    const said = async (look) => {
+      await o.locator('.look', { hasText: look }).click()
+      await o.locator('.toast-text', { hasText: `${look} applied` }).waitFor()
+      return o.locator('.toast-text').textContent()
+    }
+    assert.equal(await said('Aurora'), 'Aurora applied - the light version, because Mode is Auto')
+    assert.equal(await said('Sunset'), 'Sunset applied')
   })
 
   test('the Layout thumbnails keep their shapes - the Looks art can’t reach them', async () => {
@@ -165,6 +181,23 @@ describe('settings page', { skip }, () => {
     await h.until(async () => (await settings())?.accent === '#ff8800', { what: 'custom accent' })
   })
 
+  test('the From wallpaper accent is visible when it can’t be used, and says why', async () => {
+    const o = await h.options()
+    const input = o.locator('.swatch input[aria-label^="From wallpaper"]')
+    const face = o.locator('.swatch-face[title^="From wallpaper"]')
+    assert.equal(await input.isDisabled(), true)
+    assert.match(await face.getAttribute('title'), /choose a wallpaper first/)
+    assert.notEqual(await face.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
+    const hint = (what) => h.until(async () => what.test(await face.getAttribute('title')), { what: String(what) })
+    await h.patchSettings({ wallpaper: { source: 'preset', presetId: 'dusk' }, wallpaperEnabled: false })
+    await hint(/turn on Show wallpaper first/)
+    await h.patchSettings({ wallpaper: { source: 'upload', uploadId: 'up-x', kind: 'image' }, wallpaperEnabled: true })
+    await hint(/no colour found/)
+    await h.patchSettings({ wallpaper: { source: 'preset', presetId: 'dusk' } })
+    await hint(/^From wallpaper$/)
+    assert.equal(await input.isDisabled(), false)
+  })
+
   test('fonts: a featured face and one from the list', async () => {
     const o = await h.options('#typography')
     await o.locator('.font-featured .pick-card', { hasText: 'Serif' }).click()
@@ -184,6 +217,21 @@ describe('settings page', { skip }, () => {
     assert.notEqual((await settings()).fontSize, 27, 'not saved mid-drag')
     await slider.evaluate((el) => el.dispatchEvent(new Event('change', { bubbles: true })))
     await h.until(async () => (await settings())?.fontSize === 27, { what: 'saved on release' })
+  })
+
+  test('a slider’s value is written only when it changes', async () => {
+    const o = await h.options('#appearance')
+    await o.evaluate(() => {
+      window.writes = 0
+      const seen = new MutationObserver((list) => { window.writes += list.length })
+      for (const el of document.querySelectorAll('output')) seen.observe(el, { childList: true })
+    })
+    await o.locator('.pick-card', { hasText: 'Sepia' }).click()
+    await h.until(async () => (await settings())?.lightTheme === 'sepia', { what: 'theme saved' })
+    assert.equal(await o.evaluate(() => window.writes), 0)
+    await h.patchSettings({ fontSize: 25 })
+    await h.until(async () => (await o.locator('input[aria-label="Text size"]').inputValue()) === '25', { what: 'slider to follow' })
+    assert.equal(await o.evaluate(() => window.writes), 1)
   })
 
   test('an animated GIF is stored as-is, with a still poster', async () => {
@@ -369,6 +417,102 @@ describe('settings page', { skip }, () => {
     assert.equal(await o.locator('.upload-tile').count(), 1)
   })
 
+  test('settings that can’t apply are hidden, and an unused theme says when it shows', async () => {
+    await h.setSettings({ ...V2, mode: 'light', wallpaper: { source: 'preset', presetId: 'dusk' } })
+    const o = await h.options('#wallpaper')
+    const fade = o.locator('#wallpaper input[aria-label="Wallpaper fade"]')
+    assert.equal(await fade.isVisible(), true)
+    await o.locator('#wallpaper .seg-opt', { hasText: 'Page cover' }).click()
+    await fade.waitFor({ state: 'hidden' })
+
+    const numbers = o.locator('#layout .row', { hasText: 'Row numbers' })
+    assert.equal(await numbers.isVisible(), true)
+    await o.locator('.layout-cards .pick-card', { hasText: 'Cards' }).click()
+    await numbers.waitFor({ state: 'hidden' })
+
+    const note = (title) => o.locator('#appearance .group-title', { hasText: title }).locator('.group-note')
+    assert.equal(await note('Light theme').textContent(), '· in use')
+    assert.equal(await note('Dark theme').textContent(), '· shows when you switch to dark')
+  })
+
+  test('the preview’s watch page follows Open the description and Open comments', async () => {
+    const o = await h.options('#watch')
+    const frame = o.frameLocator('.preview-viewport iframe')
+    const about = frame.locator('.df-watch-description-text')
+    const comments = frame.locator('.df-comments')
+    await frame.locator('.df-watch-title').waitFor()
+    assert.equal(await about.isVisible(), false)
+    assert.equal(await comments.isVisible(), false)
+    await o.locator('[role="switch"][aria-label="Open the description automatically"]').click()
+    await about.waitFor()
+    await o.locator('[role="switch"][aria-label="Open comments automatically"]').click()
+    await comments.waitFor()
+    await o.locator('[role="switch"][aria-label="Open comments automatically"]').click()
+    await comments.waitFor({ state: 'hidden' })
+    await o.locator('#watch .pick-card', { hasText: 'Split' }).click()
+    await comments.waitFor()
+  })
+
+  /** Six uploads, up-1 the oldest. */
+  const fillGallery = async () => {
+    for (let i = 1; i <= 6; i++) {
+      await h.putUpload({
+        id: `up-${i}`, name: `${i}.gif`, mime: 'image/gif', kind: 'animated',
+        dataUrl: `data:image/gif;base64,${tinyAnimatedGif(320, 240).toString('base64')}`, posterUrl: '',
+        width: 320, height: 240, bytes: 100,
+      })
+    }
+  }
+  const uploadIds = async () => (await h.getUploads()).map((u) => u.id).sort()
+  const SIX = ['up-1', 'up-2', 'up-3', 'up-4', 'up-5', 'up-6']
+
+  test('a seventh upload names the one it replaces first, and Undo brings that back', async () => {
+    await fillGallery()
+    await h.patchSettings({ wallpaper: { source: 'upload', uploadId: 'up-1', kind: 'animated', name: '1.gif' }, wallpaperFocusX: 20 })
+    const o = await h.options('#wallpaper')
+    await o.locator('.uploads .group-note', { hasText: '6 of 6' }).waitFor()
+    assert.match(await o.locator('.uploads .group-note').textContent(), /the next one replaces the oldest/)
+
+    await upload(o, 'seventh.gif', 'image/gif', tinyAnimatedGif(640, 360))
+    const dialog = o.locator('dialog.confirm')
+    await dialog.waitFor()
+    assert.match(await dialog.textContent(), /“1\.gif”, will be deleted/)
+    await dialog.locator('button', { hasText: 'Cancel' }).click()
+    await o.waitForSelector('.wall-busy', { state: 'hidden' })
+    assert.deepEqual(await uploadIds(), SIX, 'cancelling changes nothing')
+
+    await upload(o, 'seventh.gif', 'image/gif', tinyAnimatedGif(640, 360))
+    await dialog.locator('button', { hasText: 'Replace' }).click()
+    await h.until(async () => (await settings())?.wallpaper.name === 'seventh.gif', { what: 'seventh in use' })
+    assert.equal(await h.getStored(uploadKey('up-1')), null)
+    assert.equal((await h.getUploads()).length, 6)
+
+    await o.locator('.toast .toast-action', { hasText: 'Undo' }).click()
+    await h.until(async () => (await uploadIds()).join() === SIX.join(), { what: 'the old six' })
+    const s = await settings()
+    assert.equal(s.wallpaper.uploadId, 'up-1')
+    assert.equal(s.wallpaperFocusX, 20)
+    assert.equal((await h.getStored(uploadKey('up-1')))?.id, 'up-1')
+  })
+
+  test('importing into a full gallery names the upload that will go, before it does', async () => {
+    await fillGallery()
+    const o = await h.options('#backup')
+    const wallpaper = { ...(await h.getStored(uploadKey('up-6'))), id: 'up-imported', name: 'mine.gif' }
+    const backup = { app: 'dumbify', settings: { version: 2, wallpaper: { source: 'upload', uploadId: 'up-imported', kind: 'animated' } }, wallpaper }
+    const choose = () => o.locator('#backup input[type="file"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+    await choose()
+    const dialog = o.locator('dialog.confirm')
+    await dialog.waitFor()
+    assert.match(await dialog.textContent(), /“1\.gif”, will be deleted/)
+    await dialog.locator('button', { hasText: 'Cancel' }).click()
+    assert.deepEqual(await uploadIds(), SIX)
+    await choose()
+    await dialog.locator('button', { hasText: 'Import' }).click()
+    await h.until(async () => (await settings())?.wallpaper.uploadId === 'up-imported', { what: 'imported' })
+    assert.deepEqual(await uploadIds(), ['up-2', 'up-3', 'up-4', 'up-5', 'up-6', 'up-imported'])
+  })
+
   test('panels: solid, glass and clear - and a note when text has to change to stay readable', async () => {
     await h.setSettings({ ...V2, mode: 'light', lightTheme: 'paper', wallpaper: { source: 'preset', presetId: 'aurora' } })
     const o = await h.options('#wallpaper')
@@ -441,9 +585,14 @@ describe('settings page', { skip }, () => {
     await o.locator('dialog.confirm .btn-danger-solid').click()
     await h.until(async () => (await settings())?.layout === 'list', { what: 'reset' })
     const s = await settings()
-    assert.equal(s.mode, 'light')
+    assert.equal(s.mode, 'auto')
     assert.equal(s.enabled, false)
     assert.deepEqual((await h.getUploads()).map((u) => u.id), ['up-kept'])
+  })
+
+  test('About links to where problems are reported', async () => {
+    const o = await h.options('#about')
+    assert.equal(await o.locator('#about a', { hasText: 'Report a problem' }).getAttribute('href'), 'https://github.com/ednrb/dumbify/issues')
   })
 
   test('the master switch turns the reading view off and back on', async () => {
