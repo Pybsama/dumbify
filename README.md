@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/marquee.png" alt="Dumbify 2.0: YouTube, without the noise. A calm, text-first YouTube home feed." width="100%">
+  <img src="store/promo-marquee-1400x560.png" alt="Dumbify 2.0: YouTube, without the noise. A calm, text-first YouTube home feed." width="100%">
 </p>
 
 <p align="center">

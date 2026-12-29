@@ -39,7 +39,8 @@ async function save(page, name, opts = {}) {
 try {
   let p = await h.youtube('/')
   await p.waitForSelector('.df-item-row:not(.df-skeleton)')
-  for (const look of LOOKS) {
+  // The site shows Paper and Notebook in the live demo only.
+  for (const look of LOOKS.filter((l) => l.id !== 'paper' && l.id !== 'notebook')) {
     await h.setSettings(withLook(look))
     await settle(p, 1200)
     await save(p, `look-${look.id}`)
@@ -64,13 +65,6 @@ try {
     await save(p, `watch-${watchLayout}`)
   }
   await p.close()
-
-  await h.setSettings({ ...DEFAULT_SETTINGS, mode: 'dark', darkTheme: 'rose-pine', accent: 'pink' })
-  const o = await h.options('#appearance')
-  await o.waitForSelector('.looks')
-  await settle(o, 1000)
-  await save(o, 'settings')
-  await o.close()
 
   await h.setSettings(ink)
   const pop = await h.popup()
