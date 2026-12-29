@@ -668,12 +668,30 @@ async function handleCommentLike(c: CommentItem, btn: HTMLButtonElement) {
   paintCommentLike(btn, c)
 }
 
-// Grows with its text rather than scrolling inside a one-line box.
-function autoGrow(input: HTMLTextAreaElement) {
+/** A box to write in and its button. `send` gets text to post, never while the last is on its way. */
+function composer(box: string, hint: string, label: string, send: (text: string) => void) {
+  const input = h('textarea', { class: 'df-comment-input', rows: '1', placeholder: `${hint}…`, 'aria-label': hint })
+  // Grows with its text rather than scrolling inside a one-line box.
   input.addEventListener('input', () => {
     input.style.height = 'auto'
     input.style.height = `${Math.min(input.scrollHeight, 220)}px`
   })
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) button.click()
+  })
+  const button = h('button', { class: 'df-btn df-btn-primary df-comment-submit', type: 'button', title: `${label} (${shortcutLabel('Enter')})`, text: label })
+  button.onclick = () => {
+    const text = input.value.trim()
+    if (text && !button.disabled) send(text)
+  }
+  const lock = () => {
+    // Focus first: a button that is disabled while focused drops it.
+    input.focus()
+    input.readOnly = true
+    button.disabled = true
+    button.textContent = 'Posting…'
+  }
+  return { input, button, lock, box: h('div', { class: box }, input, button) }
 }
 
 function toggleReplyBox(c: CommentItem, host: HTMLElement, replyBtn: HTMLButtonElement, onPosted: (text: string) => void) {
@@ -684,26 +702,17 @@ function toggleReplyBox(c: CommentItem, host: HTMLElement, replyBtn: HTMLButtonE
     if (!existing.hidden) existing.querySelector('textarea')?.focus()
     return
   }
-  const input = h('textarea', { class: 'df-comment-input', rows: '1', placeholder: `Reply to ${c.author}…`, 'aria-label': `Reply to ${c.author}` })
-  autoGrow(input)
-  const submit = h('button', { class: 'df-btn df-btn-primary df-comment-submit', type: 'button', title: `Reply (${shortcutLabel('Enter')})`, text: 'Reply' })
-  submit.onclick = async () => {
-    const text = input.value.trim()
-    if (!text || submit.disabled) return
+  const { input, button, lock, box } = composer('df-comment-reply-box', `Reply to ${c.author}`, 'Reply', async (text) => {
     if (!c.replyParams) {
       const msg = c.justPosted
         ? 'Reload to reply to this comment'
         : c.signedOut
           ? 'Sign in on YouTube to reply'
           : 'Replies are turned off for this comment'
-      showCommentNotice(submit, msg)
+      showCommentNotice(button, msg)
       return
     }
-    // Focus first: a button that is disabled while focused drops it.
-    input.focus()
-    input.readOnly = true
-    submit.disabled = true
-    submit.textContent = 'Posting…'
+    lock()
     const ok = await postCommentReplyAPI(text, c.replyParams)
     if (ok) {
       if (box.contains(document.activeElement)) replyBtn.focus()
@@ -712,15 +721,11 @@ function toggleReplyBox(c: CommentItem, host: HTMLElement, replyBtn: HTMLButtonE
       announce('Reply posted')
     } else {
       input.readOnly = false
-      submit.disabled = false
-      submit.textContent = 'Reply'
-      showCommentNotice(submit, 'Couldn’t post that reply')
+      button.disabled = false
+      button.textContent = 'Reply'
+      showCommentNotice(button, 'Couldn’t post that reply')
     }
-  }
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit.click()
   })
-  const box = h('div', { class: 'df-comment-reply-box' }, input, submit)
   host.appendChild(box)
   input.focus()
 }
@@ -780,18 +785,8 @@ function renderCommentItem(c: CommentItem, addToThread?: (text: string) => void)
 }
 
 function buildCommentsSection(): HTMLElement {
-  const input = h('textarea', { class: 'df-comment-input', rows: '1', placeholder: 'Add a comment…', 'aria-label': 'Add a comment' })
-  autoGrow(input)
-
-  const postBtn = h('button', { class: 'df-btn df-btn-primary df-comment-submit', type: 'button', title: `Post (${shortcutLabel('Enter')})`, text: 'Post' })
-  postBtn.onclick = async () => {
-    const text = input.value.trim()
-    if (!text || postBtn.disabled) return
-    // Focus first: a button that is disabled while focused drops it.
-    input.focus()
-    input.readOnly = true
-    postBtn.disabled = true
-    postBtn.textContent = 'Posting…'
+  const { input, button, lock, box } = composer('df-comment-composer', 'Add a comment', 'Post', async (text) => {
+    lock()
     const r = await postCommentViaApi(text)
     input.readOnly = false
     if (r === 'ok') {
@@ -800,18 +795,13 @@ function buildCommentsSection(): HTMLElement {
       list.querySelector(':scope > .df-comment-empty')?.remove()
       list.prepend(renderCommentItem(localComment('You', text)))
     }
-    postBtn.textContent = r === 'ok' ? 'Posted' : r === 'signin' ? 'Sign in to post' : 'Couldn’t post'
-    announce(r === 'ok' ? 'Comment posted' : postBtn.textContent)
+    button.textContent = r === 'ok' ? 'Posted' : r === 'signin' ? 'Sign in to post' : 'Couldn’t post'
+    announce(r === 'ok' ? 'Comment posted' : button.textContent)
     window.setTimeout(() => {
-      postBtn.disabled = false
-      postBtn.textContent = 'Post'
+      button.disabled = false
+      button.textContent = 'Post'
     }, 1500)
-  }
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) postBtn.click()
   })
-
-  const composer = h('div', { class: 'df-comment-composer' }, input, postBtn)
   const { foot, load } = pager('comments', extractCommentsFromPage, (page) => {
     // The page has moved on to another video.
     if (commentsSection !== section) return []
@@ -821,13 +811,13 @@ function buildCommentsSection(): HTMLElement {
     if (page.comments.length || list.querySelector('.df-comment')) return page.comments.map((c) => renderCommentItem(c))
     // A video with comments turned off and one nobody has commented on both have none; only
     // the off case has YouTube's own message element (or the extractor's flag).
-    composer.hidden = page.disabled || !!document.querySelector('ytd-comments ytd-message-renderer')
-    return [h('p', { class: 'df-comment-empty', text: composer.hidden ? 'Comments are turned off for this video.' : 'No comments yet. Start the conversation.' })]
+    box.hidden = page.disabled || !!document.querySelector('ytd-comments ytd-message-renderer')
+    return [h('p', { class: 'df-comment-empty', text: box.hidden ? 'Comments are turned off for this video.' : 'No comments yet. Start the conversation.' })]
   })
   const list = h('div', { class: 'df-comment-list' }, foot)
   const section = h('section', { class: 'df-comments', 'aria-label': 'Comments' },
     h('h2', { class: 'df-comments-title', text: 'Comments' }),
-    composer,
+    box,
     h('p', { class: 'df-sr-only', role: 'status' }),
     list,
   )

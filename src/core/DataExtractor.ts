@@ -142,6 +142,14 @@ async function callInnerTube(endpoint: string, body: any): Promise<any> {
   } catch { return null }
 }
 
+/** Sends a change to YouTube. Null when it didn't go through, or YouTube answered with an error. */
+async function sendChange(endpoint: string, body: any): Promise<any> {
+  const data = await callInnerTube(endpoint, body)
+  if (data && !data.error) return data
+  log(`${endpoint} failed`, JSON.stringify(data?.error ?? null).slice(0, 200))
+  return null
+}
+
 export function vidFromRenderer(r: any): Video | null {
   if (!r?.videoId) return null
   const overlayDur = r.thumbnailOverlays?.find(
@@ -320,81 +328,41 @@ interface SubscriptionInfo {
 // documented subscribeButtonContent.subscribeState.subscribed / onTapCommand shape.
 function extractSubscriptionInfo(data: any, channelId: string): SubscriptionInfo | null {
   const found: SubscriptionInfo[] = []
-  const walk = (o: any, depth = 0): void => {
-    if (depth > 20 || typeof o !== 'object' || o === null) return
-    if (Array.isArray(o)) {
-      for (const item of o) walk(item, depth + 1)
-      return
-    }
-    let info: SubscriptionInfo | null = null
+  const add = (subscribed: boolean, subEp: any, unsubEp: any) => found.push({
+    subscribed,
+    subParams: subEp?.params ?? '',
+    unsubParams: unsubEp?.params ?? '',
+    channelIds: subEp?.channelIds ?? unsubEp?.channelIds ?? [],
+  })
+  findIn(data, (o) => {
     const btn = o.subscribeButtonRenderer
     if (btn) {
       const subEp = btn.onSubscribeEndpoints?.[0]?.subscribeEndpoint ?? btn.subscribeEndpoint
-      const unsubEp =
-        btn.onUnsubscribeEndpoints?.[0]?.signalServiceEndpoint?.actions?.[0]?.unsubscribeEndpoint ??
-        btn.onUnsubscribeEndpoints?.[0]?.unsubscribeEndpoint ??
-        btn.unsubscribeEndpoint
-      if (subEp?.params || unsubEp?.params) {
-        info = {
-          subscribed: btn.subscribed === true,
-          subParams: subEp?.params ?? '',
-          unsubParams: unsubEp?.params ?? '',
-          channelIds: subEp?.channelIds ?? unsubEp?.channelIds ?? [],
-        }
-      }
+      const unsub = btn.onUnsubscribeEndpoints?.[0]
+      const unsubEp = unsub?.signalServiceEndpoint?.actions?.[0]?.unsubscribeEndpoint
+        ?? unsub?.unsubscribeEndpoint ?? btn.unsubscribeEndpoint
+      if (subEp?.params || unsubEp?.params) add(btn.subscribed === true, subEp, unsubEp)
     }
     const vm = o.subscribeButtonViewModel
-    if (vm && !info) {
-      const subContent = vm.subscribeButtonContent
-      const unsubContent = vm.unsubscribeButtonContent
-      const subEp = subContent?.onTapCommand?.innertubeCommand?.subscribeEndpoint
-      // Confirmed live (2026-08-04) against a real, currently-subscribed channel:
-      // unsubscribing shows a confirm dialog, so unsubscribeEndpoint is NOT a direct
-      // sibling of unsubscribeButtonContent.onTapCommand.innertubeCommand (that path
-      // doesn't exist) - it's nested inside that command's signalServiceEndpoint's
-      // openPopupAction confirm dialog, on the dialog's own confirm button:
-      // unsubContent.onTapCommand.innertubeCommand.signalServiceEndpoint.actions[0]
-      //   .openPopupAction.popup.confirmDialogRenderer.confirmButton.buttonRenderer
-      //   .serviceEndpoint.unsubscribeEndpoint
-      const unsubEp =
-        unsubContent?.onTapCommand?.innertubeCommand?.unsubscribeEndpoint ??
-        unsubContent?.onTapCommand?.innertubeCommand?.signalServiceEndpoint?.actions?.[0]?.openPopupAction?.popup
+    if (vm) {
+      const subEp = vm.subscribeButtonContent?.onTapCommand?.innertubeCommand?.subscribeEndpoint
+      // Unsubscribing asks first, so its endpoint is on the confirm button of a dialog
+      // (confirmed live, 2026-08-04).
+      const unsub = vm.unsubscribeButtonContent?.onTapCommand?.innertubeCommand
+      const unsubEp = unsub?.unsubscribeEndpoint
+        ?? unsub?.signalServiceEndpoint?.actions?.[0]?.openPopupAction?.popup
           ?.confirmDialogRenderer?.confirmButton?.buttonRenderer?.serviceEndpoint?.unsubscribeEndpoint
-      if (subEp || unsubEp) {
-        // subscribeButtonContent/unsubscribeButtonContent's subscribeState.subscribed
-        // booleans are NOT reliable live-state signals - confirmed live: both variants
-        // shared the identical subscribeState.key while disagreeing on the "subscribed"
-        // value (false vs true) for an account actually subscribed, meaning these are
-        // static per-variant template defaults, not the resolved current state. Leave
-        // `subscribed` false here; the caller falls back to reading the real DOM once
-        // to determine the actual current state instead.
-        info = {
-          subscribed: false,
-          subParams: subEp?.params ?? '',
-          unsubParams: unsubEp?.params ?? '',
-          channelIds: subEp?.channelIds ?? unsubEp?.channelIds ?? [],
-        }
-      }
+      // subscribeState.subscribed is a fixed default of each variant, not the live state, so
+      // this says false and the caller reads the real state from the page.
+      if (subEp || unsubEp) add(false, subEp, unsubEp)
     }
-    const bv = o.buttonViewModel
-    if (bv && !info) {
-      const cmd = bv.onTap?.innertubeCommand
-      const subEp = cmd?.subscribeEndpoint
-      const unsubEp = cmd?.unsubscribeEndpoint
-      if (subEp?.params || unsubEp?.params) {
-        const title = extractText(bv.title)
-        info = {
-          subscribed: !!unsubEp || /subscribed/i.test(title),
-          subParams: subEp?.params ?? '',
-          unsubParams: unsubEp?.params ?? '',
-          channelIds: subEp?.channelIds ?? unsubEp?.channelIds ?? [],
-        }
-      }
+    const cmd = o.buttonViewModel?.onTap?.innertubeCommand
+    const subEp = cmd?.subscribeEndpoint
+    const unsubEp = cmd?.unsubscribeEndpoint
+    if (subEp?.params || unsubEp?.params) {
+      add(!!unsubEp || /subscribed/i.test(extractText(o.buttonViewModel.title)), subEp, unsubEp)
     }
-    if (info) found.push(info)
-    for (const key of Object.keys(o)) walk(o[key], depth + 1)
-  }
-  walk(data)
+  })
   if (!found.length) return null
   const own = found.filter((f) => f.channelIds.includes(channelId))
   const pool = own.length ? own : found
@@ -406,14 +374,7 @@ export async function setChannelSubscription(
   subscribe: boolean,
   params: string
 ): Promise<boolean> {
-  const endpoint = subscribe ? 'subscription/subscribe' : 'subscription/unsubscribe'
-  const data = await callInnerTube(endpoint, { channelIds: [channelId], params })
-  if (!data || data.error) {
-    log(`setChannelSubscription(${subscribe ? 'sub' : 'unsub'}) failed`,
-      JSON.stringify(data?.error ?? null).slice(0, 200))
-    return false
-  }
-  return true
+  return !!await sendChange(subscribe ? 'subscription/subscribe' : 'subscription/unsubscribe', { channelIds: [channelId], params })
 }
 
 const DURATION_RX = /^\d{1,3}:\d{2}(:\d{2})?$/
@@ -699,39 +660,20 @@ function isContinuationItem(node: any): boolean {
   return !!(node?.continuationItemRenderer || node?.continuationItemViewModel)
 }
 
+/** The last of these items that leads to more. */
+function lastToken(items: any[] = []): string | null {
+  return items.map(continuationTokenOf).filter(Boolean).pop() ?? null
+}
+
 function extractContinuationToken(data: any): string | null {
-    const c = selectedTabContent(data)
-    const rich = c?.richGridRenderer?.contents ?? []
-    const last = rich[rich.length - 1]
-    let token = continuationTokenOf(last)
-    if (!token) {
-      const sections = c?.sectionListRenderer?.contents ?? []
-      for (const sec of sections) {
-        const items = sec?.itemSectionRenderer?.contents ?? []
-        for (const item of items) {
-          const t = continuationTokenOf(item)
-          if (t) token = t
-        }
-        const t = continuationTokenOf(sec)
-        if (t) token = t
-      }
-    }
-    if (!token) {
-      const playlistItems = c?.playlistVideoListRenderer?.contents ?? []
-      const lastPl = playlistItems[playlistItems.length - 1]
-      token = continuationTokenOf(lastPl)
-    }
-    return token
+  const c = selectedTabContent(data)
+  return lastToken(c?.richGridRenderer?.contents?.slice(-1))
+    ?? lastToken(c?.sectionListRenderer?.contents?.flatMap((sec: any) => [...(sec?.itemSectionRenderer?.contents ?? []), sec]))
+    ?? lastToken(c?.playlistVideoListRenderer?.contents?.slice(-1))
 }
 
 function extractSearchContinuationToken(data: any): string | null {
-  const sections = data?.contents?.twoColumnSearchResultsRenderer?.primaryContents
-    ?.sectionListRenderer?.contents ?? []
-  for (const sec of sections) {
-    const token = continuationTokenOf(sec)
-    if (token) return token
-  }
-  return null
+  return lastToken(data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents)
 }
 
 function extractContinuationVideos(data: any): { videos: Video[]; token: string | null } {
@@ -1263,43 +1205,20 @@ function commandFromSurface(surface: any, name: string): string | null {
   return null
 }
 
-function findRepliesToken(repliesRenderer: any): string | null {
-  if (!repliesRenderer) return null
-  for (const arr of [repliesRenderer.subThreads, repliesRenderer.contents]) {
-    if (!Array.isArray(arr)) continue
-    for (const entry of arr) {
-      const token = continuationTokenOf(entry)
-      if (token) return token
-    }
-  }
-  return null
-}
-
 function commentItemFromThread(
   t: any,
   contentEntities: Map<string, any>,
   stateEntities: Map<string, any>,
   surfaceEntities: Map<string, any>
 ): CommentItem | null {
-  const repliesToken = findRepliesToken(t?.replies?.commentRepliesRenderer)
+  const replies = t?.replies?.commentRepliesRenderer
+  const repliesToken = lastToken(replies?.subThreads) ?? lastToken(replies?.contents)
 
   const legacy = t?.comment?.commentRenderer
   if (legacy) {
     const base = parseCommentRenderer(legacy)
     if (!base) return null
-    return {
-      ...base,
-      commentId: legacy.commentId ?? null,
-      stateKey: null,
-      liked: false,
-      likeAction: null,
-      unlikeAction: null,
-      replyParams: null,
-      replyCount: 0,
-      repliesToken,
-      signedOut: false,
-      justPosted: false,
-    }
+    return { ...localComment('', ''), ...base, commentId: legacy.commentId ?? null, repliesToken, justPosted: false }
   }
 
   let vm = t?.commentViewModel
@@ -1312,29 +1231,19 @@ function commentItemFromThread(
   const commentId = payload?.properties?.commentId ?? vm?.commentId ?? null
   const stateKey = vm?.toolbarStateKey ?? payload?.properties?.toolbarStateKey ?? null
   const state = stateKey ? stateEntities.get(stateKey) : null
-  const liked = state?.likeState === 'TOOLBAR_LIKE_STATE_LIKED'
-
-  const surfaceKey = vm?.toolbarSurfaceKey ?? null
-  const surface = surfaceKey ? surfaceEntities.get(surfaceKey) : null
-  const likeAction = surface ? commandFromSurface(surface, 'likeCommand') : null
-  const unlikeAction = surface ? commandFromSurface(surface, 'unlikeCommand') : null
-  const replyParams = surface ? commandFromSurface(surface, 'replyCommand') : null
-  const signedOut = !!surface?.prepareAccountCommand
-
-  const replyCountRaw = payload?.toolbar?.replyCount ?? ''
-  const replyCount = parseInt(String(replyCountRaw).replace(/[^0-9]/g, ''), 10) || 0
+  const surface = surfaceEntities.get(vm?.toolbarSurfaceKey)
 
   return {
     ...base,
     commentId,
     stateKey,
-    liked,
-    likeAction,
-    unlikeAction,
-    replyParams,
-    replyCount,
+    liked: state?.likeState === 'TOOLBAR_LIKE_STATE_LIKED',
+    likeAction: commandFromSurface(surface, 'likeCommand'),
+    unlikeAction: commandFromSurface(surface, 'unlikeCommand'),
+    replyParams: commandFromSurface(surface, 'replyCommand'),
+    replyCount: parseInt(String(payload?.toolbar?.replyCount ?? '').replace(/[^0-9]/g, ''), 10) || 0,
     repliesToken,
-    signedOut,
+    signedOut: !!surface?.prepareAccountCommand,
     justPosted: false,
   }
 }
@@ -1454,15 +1363,7 @@ export async function postCommentAPI(
   commentText: string,
   createParams: string
 ): Promise<boolean> {
-  const data = await callInnerTube('comment/create_comment', {
-    commentText,
-    createCommentParams: createParams,
-  })
-  if (!data || data.error) {
-    log('postCommentAPI failed', JSON.stringify(data?.error ?? null).slice(0, 200))
-    return false
-  }
-  return true
+  return !!await sendChange('comment/create_comment', { commentText, createCommentParams: createParams })
 }
 
 // Replies use a distinct endpoint and field name from top-level comments (confirmed live via
@@ -1472,15 +1373,7 @@ export async function postCommentReplyAPI(
   commentText: string,
   createReplyParams: string
 ): Promise<boolean> {
-  const data = await callInnerTube('comment/create_comment_reply', {
-    commentText,
-    createReplyParams,
-  })
-  if (!data || data.error) {
-    log('postCommentReplyAPI failed', JSON.stringify(data?.error ?? null).slice(0, 200))
-    return false
-  }
-  return true
+  return !!await sendChange('comment/create_comment_reply', { commentText, createReplyParams })
 }
 
 export interface CommentActionResult {
@@ -1492,11 +1385,8 @@ export async function performCommentAction(
   action: string,
   stateKey?: string | null
 ): Promise<CommentActionResult> {
-  const data = await callInnerTube('comment/perform_comment_action', { actions: [action] })
-  if (!data || data.error) {
-    log('performCommentAction failed', JSON.stringify(data?.error ?? null).slice(0, 200))
-    return { ok: false, liked: null }
-  }
+  const data = await sendChange('comment/perform_comment_action', { actions: [action] })
+  if (!data) return { ok: false, liked: null }
   let liked: boolean | null = null
   if (stateKey) {
     const state = payloadsIn(data, 'engagementToolbarStateEntityPayload').get(stateKey)
