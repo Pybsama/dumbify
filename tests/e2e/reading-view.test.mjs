@@ -550,6 +550,18 @@ describe('reading view', { skip }, () => {
     assert.equal(new URL(p.url()).pathname, '/hashtag/joinery')
   })
 
+  test('installing reloads the YouTube tabs already open; an update leaves them alone', async () => {
+    const p = await h.youtube('/')
+    await p.evaluate(() => { window.__sameDocument = true })
+    const install = (reason) => h.sw.evaluate((r) => chrome.runtime.onInstalled.dispatch({ reason: r }), reason)
+    await install('update')
+    await p.waitForTimeout(400)
+    assert.equal(await p.evaluate(() => window.__sameDocument), true)
+    await install('install')
+    await p.waitForFunction(() => !window.__sameDocument)
+    await p.waitForSelector('#dumbify-root .df-item-row')
+  })
+
   test('a popped-out player is left to YouTube', async () => {
     // Pop-out extensions open /embed/<id> in a window of its own; the reading view took
     // it over and sent it to the home page (#68).

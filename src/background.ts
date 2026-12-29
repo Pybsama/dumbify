@@ -67,11 +67,12 @@ function sync(): Promise<boolean> {
 // v1 kept the background image inside the settings object; move it out before anything
 // else reads or writes settings. A failure here is survivable - every read path falls
 // back to the inline copy - so it is logged rather than allowed to stop the sync.
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(({ reason }) => {
   void migrateStorage()
     .catch((err) => console.error('[Dumbify] settings migration failed:', err))
     .finally(() => {
-      void sync()
+      // Tabs already open when Dumbify arrives would go on looking as if nothing happened.
+      void sync().then(() => { if (reason === 'install') return reloadYouTubeTabs() })
       // A v1 background image arrives in the gallery without a thumbnail or colours -
       // the colours are what "accent from wallpaper" and the first paint use.
       void completeUploads(analyzeUpload).catch((err) => console.error('[Dumbify] wallpaper analysis failed:', err))
