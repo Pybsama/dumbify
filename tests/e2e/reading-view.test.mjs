@@ -869,4 +869,26 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     await p.waitForSelector('.df-player-screen > .df-native-player')
     assert.equal(await p.getByText('Still loading this video.').count(), 0)
   })
+
+  test('a video YouTube will not play says why, and keeps its details and playlist', async () => {
+    const videos = sampleVideos(5)
+    const reason = 'Join this channel to get access to members-only content'
+    const p = await watch({ playability: { status: 'UNPLAYABLE', reason: { simpleText: reason } }, panel: playlistPanel({ videos, current: 1 }) },
+      { list: 'PLe2e', video: videos[1] })
+    assert.equal(await p.locator('.df-empty-title').textContent(), 'This video can’t be played here')
+    assert.ok(await p.getByText(reason).isVisible())
+    assert.equal(await p.locator('.df-watch-title').textContent(), videos[1].title)
+    assert.equal(await p.locator('.df-watch-channel-name').textContent(), videos[1].channel)
+    assert.equal(await p.locator('.df-playlist-panel').count(), 1)
+    assert.equal(await p.locator('.df-404, .df-native-player').count(), 0)
+  })
+
+  test('a private or removed video in a playlist still leaves a way on', async () => {
+    const videos = sampleVideos(3)
+    const p = await watch({ playability: { status: 'LOGIN_REQUIRED', reason: { simpleText: 'Private video' } }, details: false, panel: playlistPanel({ videos, current: 1 }) },
+      { list: 'PLe2e', video: videos[1] })
+    assert.ok(await p.getByText('Private video').isVisible())
+    assert.equal(await p.locator('a.df-playlist-item[href]').count(), 2)
+    assert.equal(await p.locator('.df-watch-info, .df-comments').count(), 0)
+  })
 })

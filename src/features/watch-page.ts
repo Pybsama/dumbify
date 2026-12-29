@@ -1,8 +1,9 @@
 import type { Feature, NavigationState, Video } from '../types'
-import { content, renderNotFound, currentSettings, onAppearance, showToast } from '../core/UIEngine'
+import { content, renderNotFound, currentSettings, onAppearance, showToast, emptyState } from '../core/UIEngine'
 
 import {
   extractPageError,
+  extractVideoError,
   extractWatchData,
   extractCommentsFromPage,
   fetchMoreComments,
@@ -1128,7 +1129,8 @@ function buildWatchPage(nav: NavigationState) {
   unsubWatchAppearance?.()
   unsubWatchAppearance = null
 
-  const pageError = extractPageError()
+  const videoError = extractVideoError()
+  const pageError = videoError ? null : extractPageError()
   if (pageError) {
     renderNotFound(pageError)
     return
@@ -1141,11 +1143,13 @@ function buildWatchPage(nav: NavigationState) {
   const layout = h('div', { class: 'df-watch-layout' }, mainCol, side)
 
   const screen = h('div', { class: 'df-player-screen' })
-  mainCol.appendChild(h('div', { class: 'df-player' }, screen))
+  mainCol.appendChild(videoError
+    ? emptyState('info', 'This video can’t be played here', videoError)
+    : h('div', { class: 'df-player' }, screen))
 
-  movePlayerInto(screen)
+  if (!videoError) movePlayerInto(screen)
 
-  if (!movedPlayer) {
+  if (!videoError && !movedPlayer) {
     playerWatcher?.disconnect()
     playerWatcher = new MutationObserver(() => movePlayerInto(screen))
     playerWatcher.observe(document.documentElement, { childList: true, subtree: true })
@@ -1215,7 +1219,9 @@ function buildWatchPage(nav: NavigationState) {
     h('p', { class: 'df-watch-description-text', text: descriptionText || 'No description.' }),
   )
 
-  mainCol.appendChild(h('div', { class: 'df-watch-info' }, title, metaBar, description))
+  // A removed or private video comes without details: there is nothing to show or save.
+  const missing = !!videoError && !video.title
+  if (!missing) mainCol.appendChild(h('div', { class: 'df-watch-info' }, title, metaBar, description))
 
   if (hasPlaylist) {
     const panel = h('div', { class: 'df-playlist-panel' })
@@ -1226,6 +1232,7 @@ function buildWatchPage(nav: NavigationState) {
 
   content.appendChild(layout)
   if (hasPlaylist) loadPlaylistSidebar(nav.playlistId!, video.id)
+  if (missing) return
 
   // The page is built before the settings have been read, so the "open automatically"
   // choices wait for them rather than reading the defaults. Split fills its column when

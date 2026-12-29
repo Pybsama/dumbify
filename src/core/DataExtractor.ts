@@ -1074,21 +1074,22 @@ export async function extractPageVideosWithContinuation(): Promise<PageResult> {
   return { videos: [], channels: [], continuation: null }
 }
 
-// YouTube serves a 200 for dead videos, playlists and channels and reports the
-// failure inside the page payload instead: playabilityStatus for /watch, an ERROR
-// alertRenderer for browse pages. Returns YouTube's own reason, or null if fine.
+/** Why YouTube won't play this video, in its own words, or null if it will. */
+export function extractVideoError(): string | null {
+  const ps = extractFromScripts('ytInitialPlayerResponse')?.playabilityStatus
+  if (!['ERROR', 'UNPLAYABLE', 'LOGIN_REQUIRED'].includes(ps?.status)) return null
+  return extractText(ps.reason) || extractText(ps.messages?.[0]) || 'This video is unavailable.'
+}
+
+// YouTube serves a 200 for dead playlists and channels and reports the failure inside
+// the page payload instead, as an ERROR alertRenderer. Returns YouTube's own reason, or
+// null if fine.
 export function extractPageError(): string | null {
   // A genuinely missing playlist/channel is a real HTTP 404 whose body is just an
   // iframe shell - no ytInitialData, so there is no alert to read, and the feed's
   // own fallbacks would happily render the home feed under the wrong heading.
   if (document.title === '404 Not Found' || document.querySelector('iframe[src*="/error?src=404"]')) {
     return 'This page could not be found on YouTube.'
-  }
-  const ps = location.pathname === '/watch'
-    ? extractFromScripts('ytInitialPlayerResponse')?.playabilityStatus
-    : null
-  if (ps && (ps.status === 'ERROR' || ps.status === 'UNPLAYABLE' || ps.status === 'LOGIN_REQUIRED')) {
-    return extractText(ps.reason) || extractText(ps.messages?.[0]) || 'This video is unavailable.'
   }
   const data = extractFromScripts('ytInitialData')
   for (const a of data?.alerts ?? []) {
