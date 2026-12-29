@@ -778,4 +778,18 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     assert.equal(await p.locator('.df-playlist-item-num').last().textContent(), '200')
     assert.equal(await more.count(), 0)
   })
+
+  test('the playlist panel opens at the current video in every layout', async () => {
+    const videos = sampleVideos(40)
+    for (const watchLayout of ['classic', 'theater', 'split']) {
+      await h.setSettings({ ...V2, watchLayout })
+      const p = await watch({ panel: playlistPanel({ videos, current: 5 }) }, { list: 'PLe2e', video: videos[5] })
+      const inside = () => p.evaluate(() => {
+        const item = document.querySelector('.df-playlist-item--current')?.getBoundingClientRect()
+        const panel = document.querySelector('.df-playlist-panel').getBoundingClientRect()
+        return !!item && item.top >= panel.top && item.bottom <= panel.bottom
+      })
+      await h.until(inside, { what: `the current video in view in ${watchLayout}`, timeout: 3000 })
+    }
+  })
 })
