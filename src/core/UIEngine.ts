@@ -1,4 +1,3 @@
-import '../styles/main.css'
 import { getSettings, getWallpaper, onSettingsChange, onUploadChange } from './storage'
 import {
   applyAppearance, computeAppearance, onSystemSchemeChange, prefersReducedMotion,
@@ -217,7 +216,7 @@ export function mountUI() {
   })
 }
 
-// Full teardown, used as the failure path in content.ts: mountUI locks scrolling and
+// Full teardown, used as the failure path in content.iife.ts: mountUI locks scrolling and
 // repaints the page background, so removing the root alone would leave YouTube
 // unscrollable underneath.
 export function unmountUI() {

@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { channelPage, commentsPage, feedContinuation, homePage, playlistPage, playlistPanel, reloadedFeed, sampleVideos, searchContinuation, searchPage, subscriptionsPage, watchPage } from './fixtures.mjs'
+import { channelPage, commentsPage, feedContinuation, fixtureFor, homePage, playlistPage, playlistPanel, reloadedFeed, sampleVideos, searchContinuation, searchPage, subscriptionsPage, watchPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -1773,5 +1773,79 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
       })
     })
     assert.deepEqual(shown, ['ytp-chrome-bottom'])
+  })
+})
+
+describe('the YouTube app behind the page', { skip }, () => {
+  let h
+  let loads
+  before(async () => { h = await launch() })
+  after(() => h?.close())
+  beforeEach(async () => {
+    loads = 0
+    await h.context.unrouteAll()
+    await h.context.clearCookies()
+  })
+
+  // The page as the fixtures have it, plus an app script and stylesheet like YouTube's.
+  async function open(path, { cookie = true, edit = (body) => body } = {}) {
+    if (cookie) await h.context.addCookies([{ name: 'SAPISID', value: 'x', domain: '.youtube.com', path: '/', secure: true }])
+    await h.context.route(/^https:/, (route) => {
+      const url = route.request().url()
+      if (/app\.(js|css)/.test(url)) {
+        return route.fulfill({ contentType: url.endsWith('css') ? 'text/css' : 'text/javascript', body: url.endsWith('css') ? '' : 'window.ytApp = 1' })
+      }
+      if (route.request().isNavigationRequest()) loads++
+      const f = fixtureFor(url)
+      return route.fulfill({ status: f.status, contentType: f.contentType, body: edit(f.body).replace('<ytd-app>', '<link rel="stylesheet" href="/app.css"><script src="/app.js"></script><ytd-app>') })
+    })
+    const p = await h.context.newPage()
+    await p.goto(`https://www.youtube.com${path}`)
+    return p
+  }
+  const app = (p) => p.evaluate(() => window.ytApp === 1)
+
+  test('stays out of pages that only need their data, and the page still loads', async () => {
+    for (const path of ['/', '/results?search_query=joinery', '/feed/subscriptions', '/feed/history']) {
+      const p = await open(path)
+      await p.waitForSelector('#df-feed a.df-item-row')
+      assert.equal(await app(p), false, path)
+      assert.equal(await p.evaluate(() => window.ytcfg.data_.INNERTUBE_API_KEY), 'e2e-test-key', 'the inline config still runs')
+      await p.waitForFunction(() => document.readyState === 'complete')
+      await p.close()
+    }
+  })
+
+  test('runs where Dumbify needs it, and for a reader who is signed out', async () => {
+    for (const [path, options] of [['/watch?v=vid00000000'], ['/@WorkshopNotes'], ['/', { cookie: false }]]) {
+      await h.context.clearCookies()
+      const p = await open(path, options)
+      await p.waitForSelector('#dumbify-root .df-nav-link')
+      assert.equal(await app(p), true, path)
+      await p.close()
+    }
+  })
+
+  test('comes back with one reload when the session has ended', async () => {
+    const p = await open('/', { edit: (body) => body.replace('"LOGGED_IN":true', '"LOGGED_IN":false') })
+    await p.waitForSelector('.df-signin')
+    assert.equal(await app(p), true)
+    assert.equal(loads, 2)
+  })
+
+  test('comes back when Dumbify fails', async () => {
+    const p = await open('/', { edit: (body) => body.replace('var ytInitialData = {', 'var ytInitialData = {"alerts":5,') })
+    await p.waitForFunction(() => window.ytApp === 1 && document.documentElement.classList.contains('df-failed'))
+    assert.equal(await p.evaluate(() => getComputedStyle(document.body).visibility), 'visible')
+  })
+
+  test('links carry prefetch rules the browser accepts', async () => {
+    const p = await open('/')
+    const cdp = await h.context.newCDPSession(p)
+    const rules = new Promise((resolve) => cdp.on('Preload.ruleSetUpdated', (e) => resolve(e.ruleSet)))
+    await cdp.send('Preload.enable')
+    const { errorType, sourceText } = await rules
+    assert.equal(errorType, undefined)
+    assert.equal(JSON.parse(sourceText).prefetch.length, 2)
   })
 })

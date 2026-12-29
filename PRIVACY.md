@@ -67,7 +67,9 @@ on your device that you choose; Dumbify does nothing further with it.
 Dumbify runs only on pages under `https://www.youtube.com/`. On those pages it
 reads data that YouTube has already delivered to your browser and issues requests
 to YouTube's own endpoints, including its InnerTube API, in order to display
-videos, search results, comments, and subscription status.
+videos, search results, comments, and subscription status. In Chrome and Edge,
+resting the pointer on a link may fetch that YouTube page before you click it, so
+that it opens faster.
 
 These requests are directed exclusively to YouTube and are equivalent in
 destination to those youtube.com issues on its own behalf. Your browser attaches

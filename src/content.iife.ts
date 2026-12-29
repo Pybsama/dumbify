@@ -2,6 +2,7 @@ import { mountUI, unmountUI, renderSignedOut, paintEarly, leftToYouTube } from '
 import { onNavigate, getNavigationState } from './core/PageManager'
 import type { Feature, NavigationState } from './types'
 import { isSignedIn } from './core/DataExtractor'
+import { blockYouTubeApp, prefetchLinks, restoreYouTubeApp } from './core/page-weight'
 import { shellFeature } from './features/shell'
 import { homeFeedFeature } from './features/home-feed'
 import { watchPageFeature } from './features/watch-page'
@@ -37,6 +38,7 @@ function sync(nav: NavigationState) {
 // past us leaves a permanently blank youtube.com. This is the way back.
 function bailToYouTube(err: unknown) {
   console.error('[Dumbify] failed, falling back to YouTube:', err)
+  if (restoreYouTubeApp()) return
   document.documentElement.classList.add('df-failed')
   // The player lives inside our page by now: hand it back before the page goes.
   try { page?.unmount(); shellFeature.unmount() } catch { /* plain YouTube is still better than nothing */ }
@@ -71,8 +73,10 @@ function watchForLostContext() {
 function init() {
   try {
     watchForLostContext()
+    if (!isSignedIn() && restoreYouTubeApp()) return
     mountUI()
     if (!isSignedIn()) { renderSignedOut(); return }
+    prefetchLinks()
     onNavigate(safeSync)
   } catch (err) {
     bailToYouTube(err)
@@ -82,6 +86,7 @@ function init() {
 }
 
 if (!leftToYouTube() && !redirectToWatch()) {
+  blockYouTubeApp()
   // Before YouTube paints anything: the page colour of the reader's own theme, so a
   // dark theme's first frame is dark.
   paintEarly()
