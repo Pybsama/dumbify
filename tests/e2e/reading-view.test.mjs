@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { feedContinuation, homePage, sampleVideos, subscriptionsPage } from './fixtures.mjs'
+import { feedContinuation, homePage, playlistPage, sampleVideos, subscriptionsPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -404,6 +404,19 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('.df-channel-banner .df-verified').count(), 1)
     assert.equal(await p.locator('#df-feed .df-channel-card').count(), 1)
     assert.equal(await p.locator('.df-crumbs-label').textContent(), 'joinery')
+  })
+
+  test('search and playlist pages use the copy YouTube already sent', async () => {
+    const p = await h.context.newPage()
+    const again = []
+    p.on('request', (r) => { if (r.resourceType() === 'fetch') again.push(r.url()) })
+    await p.route('**/playlist?list=PLevening*', (r) => r.fulfill({ contentType: 'text/html', body: playlistPage() }))
+    for (const path of ['/results?search_query=dry+joinery&sp=EgIIAw%253D%253D', '/playlist?list=PLevening']) {
+      await p.goto(`https://www.youtube.com${path}`)
+      await p.waitForSelector('#df-feed .df-item-row:not(.df-skeleton)')
+    }
+    assert.equal(await p.locator('.df-page-title').textContent(), 'Evening watching')
+    assert.deepEqual(again, [])
   })
 
   test('watch page: split layout puts comments beside the video', async () => {

@@ -102,6 +102,17 @@ export function homePage(videos = sampleVideos(), token) {
   })
 }
 
+export function playlistPage(title = 'Evening watching', videos = sampleVideos(6), token) {
+  return page({
+    initialData: {
+      metadata: { playlistMetadataRenderer: { title } },
+      contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { selected: true, content: { sectionListRenderer: { contents: [{
+        itemSectionRenderer: { contents: feedItems(videos, token) },
+      }] } } } }] } },
+    },
+  })
+}
+
 export function subscriptionsPage(videos = sampleVideos(), token) {
   return homePage(videos, token)
 }

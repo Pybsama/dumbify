@@ -766,7 +766,23 @@ export function parseInitialData(text: string): any | null {
   return tryFindInText(text, 'ytInitialData')
 }
 
+// The copy already in this document, when the page asked for is the one it was served as.
+// The address alone can't say: YouTube's own router changes it and leaves the scripts.
+function ownInitialData(path: string): any {
+  const want = new URL(path, location.origin)
+  const matches = (href: string) => {
+    const at = new URL(href)
+    return at.pathname === want.pathname && [...want.searchParams].every(([k, v]) => at.searchParams.get(k) === v)
+  }
+  const served = performance.getEntriesByType('navigation')[0]?.name ?? location.href
+  return matches(location.href) && matches(served) ? extractFromScripts('ytInitialData') : null
+}
+
 async function fetchInitialData(path: string, label = path): Promise<any> {
+  // An own copy with nothing in it proves little, so that one is asked for again.
+  const own = ownInitialData(path)
+  if (own && extractFromData(own).length) return own
+
   const url = location.origin + path + (path.includes('?') ? '&' : '?') + 'df=' + Date.now()
   try {
     const res = await fetch(url, { credentials: 'include', headers: { Accept: 'text/html' } })
@@ -786,21 +802,6 @@ export async function fetchFreshData(route: string): Promise<{ videos: Video[]; 
   const path = ROUTE_URLS[route]
   if (!path) { log(`fetchFreshData: no feed URL mapped for route "${route}"`); return null }
 
-  // If we are already on this route's page, its ytInitialData is right there in the
-  // document's own inline scripts. Re-fetching the page to parse the same JSON cost
-  // 3.3 MB on a real history feed. Home already read locally first via
-  // extractPageVideosWithContinuation; the other feeds never did.
-  if (location.pathname + location.search === path || location.pathname === path) {
-    const local = extractFromScripts('ytInitialData')
-    if (local) {
-      const videos = extractFromData(local)
-      if (videos.length) {
-        log(`fetchFreshData(${route}): served from this page's own ytInitialData, no fetch`)
-        return { videos, token: extractContinuationToken(local) }
-      }
-    }
-  }
-
   const d = await fetchInitialData(path, route)
   if (!d) return null
   return { videos: extractFromData(d), token: extractContinuationToken(d) }
@@ -809,7 +810,7 @@ export async function fetchFreshData(route: string): Promise<{ videos: Video[]; 
 export async function fetchSearchResults(query: string): Promise<PageResult> {
   log(`=== fetchSearchResults: "${query}" ===`)
   if (!query.trim()) return emptyPageResult()
-  const d = await fetchInitialData(`/results?search_query=${encodeURIComponent(query.trim())}`, 'search')
+  const d = await fetchInitialData(`/results?search_query=${encodeURIComponent(query)}`, 'search')
   if (!d) return emptyPageResult()
   const videos = extractFromData(d)
   // extractChannelsFromData used to re-run extractSearchItems (and its full recursive
@@ -1026,8 +1027,7 @@ function emptyPageResult(): PageResult {
 }
 
 export async function extractPageVideosWithContinuation(): Promise<PageResult> {
-
-  const syncData = extractFromScripts('ytInitialData')
+  const syncData = ownInitialData('/')
   if (syncData) {
     const videos = extractFromData(syncData)
     const token = extractContinuationToken(syncData)
