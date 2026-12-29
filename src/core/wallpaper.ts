@@ -268,7 +268,7 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 
 // ---- The gallery of uploads ----
 
-/** Uploads kept at once. A new one past this makes room by dropping the oldest. */
+/** Uploads kept at once. Past this the settings page asks to replace the oldest; storage never decides that. */
 export const MAX_UPLOADS = 6
 /** A thumbnail is a few KB; anything this big is not one. */
 const MAX_THUMB_CHARS = 150_000
@@ -366,18 +366,15 @@ export function withUpload(list: UploadSummary[], upload: UploadSummary): Upload
   return [upload, ...list.filter((u) => u.id !== upload.id)]
 }
 
-/**
- * Trims a list to MAX_UPLOADS by dropping the oldest entries - never one in `keep`, such
- * as the wallpaper in use.
- */
-export function pruneUploads(list: UploadSummary[], keep: ReadonlySet<string>): { kept: UploadSummary[]; removed: UploadSummary[] } {
-  const kept = [...list]
-  const removed: UploadSummary[] = []
-  for (let i = kept.length - 1; i >= 0 && kept.length > MAX_UPLOADS; i--) {
-    if (keep.has(kept[i].id)) continue
-    removed.push(...kept.splice(i, 1))
-  }
-  return { kept, removed }
+/** The uploads that have to go for one with this id to fit: the oldest first, usually one or none. */
+export function uploadsToReplace(list: UploadSummary[], id: string): UploadSummary[] {
+  return list.filter((u) => u.id !== id).slice(MAX_UPLOADS - 1).reverse()
+}
+
+/** Names what will be deleted to make room, for the question asked before it happens. */
+export function replaceWarning(going: UploadSummary[]): string {
+  const names = going.map((u) => `“${u.name || 'Untitled'}”`).join(' and ')
+  return `Dumbify keeps ${MAX_UPLOADS} uploads, so your oldest, ${names}, will be deleted to make room.`
 }
 
 /** The settings' reference to an upload in the gallery. */

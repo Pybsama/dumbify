@@ -203,15 +203,15 @@ test('withUpload puts an upload first, once', async () => {
   assert.deepEqual(withUpload(list, normalizeUploads([summaryOf('up-c')])[0]).map((u) => u.id), ['up-c', 'up-a', 'up-b'])
 })
 
-test('pruneUploads drops the oldest, sparing the ones to keep', async () => {
-  const { MAX_UPLOADS, normalizeUploads, pruneUploads } = await import('../src/core/wallpaper.ts')
-  const list = normalizeUploads(Array.from({ length: MAX_UPLOADS + 2 }, (_, i) => summaryOf(`up-${i}`)))
-  const last = `up-${MAX_UPLOADS + 1}`
-  const { kept, removed } = pruneUploads(list, new Set([last]))
-  assert.equal(kept.length, MAX_UPLOADS)
-  assert.ok(kept.some((u) => u.id === last), 'kept although oldest')
-  assert.deepEqual(removed.map((u) => u.id), [`up-${MAX_UPLOADS}`, `up-${MAX_UPLOADS - 1}`])
-  assert.deepEqual(pruneUploads(list.slice(0, 2), new Set()).removed, [])
+test('uploadsToReplace names the oldest, and only when there is no room', async () => {
+  const { MAX_UPLOADS, normalizeUploads, replaceWarning, uploadsToReplace } = await import('../src/core/wallpaper.ts')
+  const list = normalizeUploads(Array.from({ length: MAX_UPLOADS + 1 }, (_, i) => summaryOf(`up-${i}`, { name: `${i}.gif` })))
+  const ids = (n: number, id: string) => uploadsToReplace(list.slice(0, n), id).map((u) => u.id)
+  assert.deepEqual(ids(MAX_UPLOADS - 1, 'up-new'), [])
+  assert.deepEqual(ids(MAX_UPLOADS, 'up-new'), [`up-${MAX_UPLOADS - 1}`])
+  assert.deepEqual(ids(MAX_UPLOADS, 'up-0'), [], 'storing one again needs no room')
+  assert.deepEqual(ids(MAX_UPLOADS + 1, 'up-new'), [`up-${MAX_UPLOADS}`, `up-${MAX_UPLOADS - 1}`])
+  assert.match(replaceWarning(uploadsToReplace(list.slice(0, MAX_UPLOADS), 'up-new')), /“5\.gif”/)
 })
 
 test('uploadBadge names what moves', async () => {

@@ -5,9 +5,10 @@ import {
 import { resolveAccent, resolveScheme, systemPrefersDark, textColorWarning, wallpaperShowing } from '../core/appearance'
 import { LOOKS, lookPatch, matchesLook, type Look } from '../core/looks'
 import { DEFAULT_SETTINGS, FONT_SIZE_MAX, FONT_SIZE_MIN, type DumbifySettings } from '../core/settings'
-import { getWallpaper, replaceSettings, resetSettings } from '../core/storage'
+import { getUploads, getWallpaper, replaceSettings, resetSettings } from '../core/storage'
 import { backupFileName, parseBackup, serializeBackup } from '../core/backup'
 import { rgba } from '../core/color'
+import { replaceWarning, uploadsToReplace } from '../core/wallpaper'
 import type { SettingsStore } from '../ui/store'
 import { h } from '../ui/dom'
 import { icon } from '../ui/icons'
@@ -379,13 +380,14 @@ export function backupSection(store: SettingsStore): HTMLElement {
     if (!f) return
     try {
       const backup = parseBackup(await f.text())
+      const going = backup.wallpaper ? uploadsToReplace(await getUploads(), backup.wallpaper.id) : []
       const ok = await confirmDialog({
         title: 'Replace your settings?',
-        body: `Your settings will be replaced with the ones in “${f.name}”${backup.wallpaper ? ', and its wallpaper added to your uploads' : ''}. Dumbify stays switched ${store.value.enabled ? 'on' : 'off'}.`,
+        body: `Your settings will be replaced with the ones in “${f.name}”${backup.wallpaper ? ', and its wallpaper added to your uploads' : ''}. ${going.length ? `${replaceWarning(going)} ` : ''}Dumbify stays switched ${store.value.enabled ? 'on' : 'off'}.`,
         confirm: 'Import',
       })
       if (!ok) return
-      store.replace(await replaceSettings(backup.settings, backup.wallpaper))
+      store.replace(await replaceSettings(backup.settings, backup.wallpaper, going.map((u) => u.id)))
       toast('Settings imported')
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Couldn’t import that file', 'error')

@@ -369,6 +369,66 @@ describe('settings page', { skip }, () => {
     assert.equal(await o.locator('.upload-tile').count(), 1)
   })
 
+  /** Six uploads, up-1 the oldest. */
+  const fillGallery = async () => {
+    for (let i = 1; i <= 6; i++) {
+      await h.putUpload({
+        id: `up-${i}`, name: `${i}.gif`, mime: 'image/gif', kind: 'animated',
+        dataUrl: `data:image/gif;base64,${tinyAnimatedGif(320, 240).toString('base64')}`, posterUrl: '',
+        width: 320, height: 240, bytes: 100,
+      })
+    }
+  }
+  const uploadIds = async () => (await h.getUploads()).map((u) => u.id).sort()
+  const SIX = ['up-1', 'up-2', 'up-3', 'up-4', 'up-5', 'up-6']
+
+  test('a seventh upload names the one it replaces first, and Undo brings that back', async () => {
+    await fillGallery()
+    await h.patchSettings({ wallpaper: { source: 'upload', uploadId: 'up-1', kind: 'animated', name: '1.gif' }, wallpaperFocusX: 20 })
+    const o = await h.options('#wallpaper')
+    await o.locator('.uploads .group-note', { hasText: '6 of 6' }).waitFor()
+    assert.match(await o.locator('.uploads .group-note').textContent(), /the next one replaces the oldest/)
+
+    await upload(o, 'seventh.gif', 'image/gif', tinyAnimatedGif(640, 360))
+    const dialog = o.locator('dialog.confirm')
+    await dialog.waitFor()
+    assert.match(await dialog.textContent(), /“1\.gif”, will be deleted/)
+    await dialog.locator('button', { hasText: 'Cancel' }).click()
+    await o.waitForSelector('.wall-busy', { state: 'hidden' })
+    assert.deepEqual(await uploadIds(), SIX, 'cancelling changes nothing')
+
+    await upload(o, 'seventh.gif', 'image/gif', tinyAnimatedGif(640, 360))
+    await dialog.locator('button', { hasText: 'Replace' }).click()
+    await h.until(async () => (await settings())?.wallpaper.name === 'seventh.gif', { what: 'seventh in use' })
+    assert.equal(await h.getStored(uploadKey('up-1')), null)
+    assert.equal((await h.getUploads()).length, 6)
+
+    await o.locator('.toast .toast-action', { hasText: 'Undo' }).click()
+    await h.until(async () => (await uploadIds()).join() === SIX.join(), { what: 'the old six' })
+    const s = await settings()
+    assert.equal(s.wallpaper.uploadId, 'up-1')
+    assert.equal(s.wallpaperFocusX, 20)
+    assert.equal((await h.getStored(uploadKey('up-1')))?.id, 'up-1')
+  })
+
+  test('importing into a full gallery names the upload that will go, before it does', async () => {
+    await fillGallery()
+    const o = await h.options('#backup')
+    const wallpaper = { ...(await h.getStored(uploadKey('up-6'))), id: 'up-imported', name: 'mine.gif' }
+    const backup = { app: 'dumbify', settings: { version: 2, wallpaper: { source: 'upload', uploadId: 'up-imported', kind: 'animated' } }, wallpaper }
+    const choose = () => o.locator('#backup input[type="file"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+    await choose()
+    const dialog = o.locator('dialog.confirm')
+    await dialog.waitFor()
+    assert.match(await dialog.textContent(), /“1\.gif”, will be deleted/)
+    await dialog.locator('button', { hasText: 'Cancel' }).click()
+    assert.deepEqual(await uploadIds(), SIX)
+    await choose()
+    await dialog.locator('button', { hasText: 'Import' }).click()
+    await h.until(async () => (await settings())?.wallpaper.uploadId === 'up-imported', { what: 'imported' })
+    assert.deepEqual(await uploadIds(), ['up-2', 'up-3', 'up-4', 'up-5', 'up-6', 'up-imported'])
+  })
+
   test('panels: solid, glass and clear - and a note when text has to change to stay readable', async () => {
     await h.setSettings({ ...V2, mode: 'light', lightTheme: 'paper', wallpaper: { source: 'preset', presetId: 'aurora' } })
     const o = await h.options('#wallpaper')
