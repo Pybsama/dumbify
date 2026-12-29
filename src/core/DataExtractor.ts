@@ -917,7 +917,7 @@ function addToOptions(data: any): SavePlaylist[] {
 
 // Every playlist this video can be saved to - Watch later, Liked-style system lists and
 // the user's own - each with whether the video is already in it.
-export async function fetchSavePlaylists(videoId: string): Promise<SavePlaylist[]> {
+export async function fetchSavePlaylists(videoId: string): Promise<SavePlaylist[] | null> {
   const data = await callInnerTube('playlist/get_add_to_playlist', {
     videoIds: [videoId],
     excludeWatchLater: false,
@@ -929,7 +929,7 @@ export async function fetchSavePlaylists(videoId: string): Promise<SavePlaylist[
   // ponytail: the feed carries no saved-state, so the fallback picker shows every row
   // unchecked. Good enough to still save; drop it if get_add_to_playlist stays stable.
   const feed = await fetchUserPlaylists()
-  if (!feed.length) return []
+  if (!feed?.length) return data && feed ? [] : null
   return [
     { id: 'WL', title: 'Watch later', saved: false },
     ...feed.map((p) => ({ id: p.id, title: p.title, saved: false })),

@@ -438,8 +438,8 @@ function toggleSavePicker(btn: HTMLButtonElement, videoId: string) {
     return
   }
 
-  const status = h('p', { class: 'df-save-picker-status', text: 'Loading your playlists…' })
-  const panel = h('div', { class: 'df-save-picker', role: 'dialog', 'aria-label': 'Save to playlist' }, status)
+  const status = h('p', { class: 'df-save-picker-status', role: 'status' })
+  const panel = h('div', { class: 'df-save-picker', role: 'dialog', 'aria-label': 'Save to playlist' })
   savePicker = panel
   btn.parentElement!.appendChild(panel)
   panel.scrollIntoView({ block: 'nearest' })
@@ -464,18 +464,26 @@ function toggleSavePicker(btn: HTMLButtonElement, videoId: string) {
   document.addEventListener('click', onDocClick, true)
   document.addEventListener('keydown', onKey)
 
-  fetchSavePlaylists(videoId).then((playlists) => {
+  const load = async (again = false) => {
+    status.textContent = 'Loading your playlists…'
+    panel.replaceChildren(status)
+    const playlists = await fetchSavePlaylists(videoId)
     if (savePicker !== panel) return
-    if (!playlists.length) {
-      status.textContent = 'No playlists yet. Sign in to YouTube to save videos.'
-      return
+    if (!playlists) {
+      status.textContent = 'Couldn’t load your playlists.'
+      panel.append(h('button', { class: 'df-save-row', type: 'button', onclick: () => load(true) }, icon('reset'), 'Try again'))
+    } else {
+      if (playlists.length) status.remove()
+      else status.textContent = 'No playlists yet.'
+      paintSaveButton(btn, playlists)
+      playlists.forEach((p) => panel.appendChild(renderSaveRow(p, videoId, btn, playlists)))
+      panel.appendChild(renderCreateFooter(panel, videoId, btn, playlists))
     }
-    panel.replaceChildren()
-    paintSaveButton(btn, playlists)
-    playlists.forEach((p) => panel.appendChild(renderSaveRow(p, videoId, btn, playlists)))
-    panel.appendChild(renderCreateFooter(panel, videoId, btn, playlists))
     panel.scrollIntoView({ block: 'nearest' })
-  })
+    // The button that was pressed is gone.
+    if (again) panel.querySelector('button')!.focus()
+  }
+  void load()
 }
 
 let moveCheck: number | undefined

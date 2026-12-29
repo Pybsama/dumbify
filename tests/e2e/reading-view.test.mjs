@@ -838,4 +838,15 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     assert.equal(await p.locator('.df-save-picker').count(), 0)
     assert.ok(await saveButton(p).evaluate((el) => el === document.activeElement))
   })
+
+  test('a Save menu that fails to load says so, and tries again', async () => {
+    let up = false
+    const p = await watch({}, { api: (endpoint) => up && saveApi(endpoint) })
+    await saveButton(p).click()
+    await p.locator('.df-save-picker-status', { hasText: 'Couldn’t load your playlists.' }).waitFor({ timeout: 5000 })
+    up = true
+    await p.locator('.df-save-picker').getByRole('button', { name: 'Try again' }).click()
+    await p.locator('.df-save-row', { hasText: 'Woodwork' }).waitFor()
+    assert.ok(await p.locator('.df-save-row').first().evaluate((el) => el === document.activeElement))
+  })
 })
