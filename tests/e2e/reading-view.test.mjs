@@ -859,4 +859,14 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     assert.equal(await row.getAttribute('aria-checked'), 'false')
     assert.equal(await saveButton(p).textContent(), 'Save to…')
   })
+
+  test('a player that takes more than 10 seconds still appears', async () => {
+    const p = await watch({ player: false })
+    await p.getByText('Still loading this video.').waitFor({ timeout: 14000 })
+    assert.ok(await p.getByRole('button', { name: 'Try again' }).isVisible())
+    await p.evaluate(() => document.querySelector('ytd-app')
+      .insertAdjacentHTML('beforeend', '<div id="movie_player" class="html5-video-player"><video></video></div>'))
+    await p.waitForSelector('.df-player-screen > .df-native-player')
+    assert.equal(await p.getByText('Still loading this video.').count(), 0)
+  })
 })

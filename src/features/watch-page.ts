@@ -533,7 +533,7 @@ function movePlayerNow(target: HTMLElement, el: HTMLElement) {
   originalParent = el.parentElement
   originalSibling = el.nextSibling
   el.classList.add('df-native-player')
-  target.appendChild(el)
+  target.replaceChildren(el)
   movedPlayer = el
   fitPlayer()
   playerListeners = new AbortController()
@@ -1150,9 +1150,11 @@ function buildWatchPage(nav: NavigationState) {
     playerWatcher = new MutationObserver(() => movePlayerInto(screen))
     playerWatcher.observe(document.documentElement, { childList: true, subtree: true })
     playerTimeout = window.setTimeout(() => {
-      stopWaitingForPlayer()
+      // The watcher stays on: a player that arrives later still replaces this.
       console.warn('[Dumbify] player not found after 10s; selectors:', PLAYER_SELECTORS.join(', '))
-      screen.appendChild(h('p', { class: 'df-play-label', text: 'This video isn’t available right now.' }))
+      screen.replaceChildren(h('div', { class: 'df-play-label' },
+        h('p', { role: 'status', text: 'Still loading this video.' }),
+        h('button', { class: 'df-btn', type: 'button', text: 'Try again', onclick: () => location.reload() })))
     }, 10000)
   }
 
