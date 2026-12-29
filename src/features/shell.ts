@@ -48,8 +48,9 @@ function paintRoute(nav: NavigationState) {
   root.dataset.route = nav.route
   updateActiveLink()
   const name = ROUTE_NAMES[nav.route]
-  document.title = `${name} · Dumbify`
-  crumbLabel.textContent = nav.route === 'search' && nav.searchQuery ? nav.searchQuery : name
+  const words = nav.route === 'search' ? nav.searchQuery : null
+  document.title = `${words ? `${words} · ` : ''}${name} · Dumbify`
+  crumbLabel.textContent = words || name
   crumbIcon.replaceChildren(icon(ROUTE_ICONS[nav.route]))
   searchInput.value = nav.route === 'search' ? (nav.searchQuery ?? '') : ''
   closeDrawer()

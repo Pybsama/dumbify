@@ -72,6 +72,7 @@ function videoRenderer(v) {
 const YTCFG = {
   INNERTUBE_API_KEY: 'e2e-test-key',
   LOGGED_IN: true,
+  DATASYNC_ID: 'user-1||',
   INNERTUBE_CLIENT_NAME: 'WEB',
   INNERTUBE_CLIENT_VERSION: '2.20260901.00.00',
   INNERTUBE_CONTEXT: { client: { clientName: 'WEB', clientVersion: '2.20260901.00.00', hl: 'en', gl: 'US' } },
@@ -102,12 +103,29 @@ export function homePage(videos = sampleVideos(), token) {
   })
 }
 
+export function playlistPage(title = 'Evening watching', videos = sampleVideos(6), token) {
+  return page({
+    initialData: {
+      metadata: { playlistMetadataRenderer: { title } },
+      contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { selected: true, content: { sectionListRenderer: { contents: [{
+        itemSectionRenderer: { contents: feedItems(videos, token) },
+      }] } } } }] } },
+    },
+  })
+}
+
 export function subscriptionsPage(videos = sampleVideos(), token) {
   return homePage(videos, token)
 }
 
 export function feedContinuation(videos, token) {
   return { onResponseReceivedEndpoints: [{ appendContinuationItemsAction: { continuationItems: feedItems(videos, token) } }] }
+}
+
+export function searchContinuation(videos, token) {
+  const items = [{ itemSectionRenderer: { contents: videos.map((v) => ({ videoRenderer: videoRenderer(v) })) } }]
+  if (token) items.push(feedItems([], token)[0])
+  return { onResponseReceivedCommands: [{ appendContinuationItemsAction: { continuationItems: items } }] }
 }
 
 export function historyPage(videos = sampleVideos(12)) {
@@ -206,7 +224,7 @@ function channelRenderer(name, id, subs, videos, description, verified = false) 
   }
 }
 
-export function searchPage(query = 'joinery', videos = sampleVideos(10)) {
+export function searchPage(query = 'joinery', videos = sampleVideos(10), token) {
   return page({
     title: `${query} - YouTube`,
     initialData: {
@@ -219,7 +237,7 @@ export function searchPage(query = 'joinery', videos = sampleVideos(10)) {
             'A notebook of traditional joints from around the world.'),
           ...videos.slice(4).map((v) => ({ videoRenderer: videoRenderer(v) })),
         ] },
-      }] } } } },
+      }, ...(token ? feedItems([], token) : [])] } } } },
     },
   })
 }

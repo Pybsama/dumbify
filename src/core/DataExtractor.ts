@@ -123,7 +123,9 @@ async function callInnerTube(endpoint: string, body: any): Promise<any> {
         'Content-Type': 'application/json',
         'X-Youtube-Client-Name': cfg.INNERTUBE_CLIENT_NAME === 'WEB' ? '1' : '2',
         'X-Youtube-Client-Version': cfg.INNERTUBE_CLIENT_VERSION || '2.20250101',
-        'X-Goog-AuthUser': '0',
+        // The account, and the brand channel, YouTube is switched to in this tab.
+        'X-Goog-AuthUser': String(cfg.SESSION_INDEX ?? '0'),
+        ...(cfg.DELEGATED_SESSION_ID ? { 'X-Goog-PageId': cfg.DELEGATED_SESSION_ID } : {}),
         ...(auth ? { Authorization: auth } : {}),
         ...(cfg.VISITOR_DATA ? { 'X-Goog-Visitor-Id': cfg.VISITOR_DATA } : {}),
         ...(cfg.ID_TOKEN ? { 'X-Youtube-Identity-Token': cfg.ID_TOKEN } : {}),
@@ -746,6 +748,19 @@ function extractContinuationVideos(data: any): { videos: Video[]; token: string 
   return { videos, token }
 }
 
+/**
+ * What a list shows, first page or all of them so far. Every fetch below answers null when
+ * the request failed, and an empty page when YouTube really has nothing.
+ */
+export interface FeedPage {
+  videos: Video[]
+  token: string | null
+  items?: SearchItem[]
+  playlists?: PlaylistItem[]
+  channel?: Channel | null
+  title?: string
+}
+
 // Only routes listed here have a real feed URL. Anything else must fail loudly - see
 // fetchFreshData.
 const ROUTE_URLS: Record<string, string> = {
@@ -764,7 +779,23 @@ export function parseInitialData(text: string): any | null {
   return tryFindInText(text, 'ytInitialData')
 }
 
+// The copy already in this document, when the page asked for is the one it was served as.
+// The address alone can't say: YouTube's own router changes it and leaves the scripts.
+function ownInitialData(path: string): any {
+  const want = new URL(path, location.origin)
+  const matches = (href: string) => {
+    const at = new URL(href)
+    return at.pathname === want.pathname && [...want.searchParams].every(([k, v]) => at.searchParams.get(k) === v)
+  }
+  const served = performance.getEntriesByType('navigation')[0]?.name ?? location.href
+  return matches(location.href) && matches(served) ? extractFromScripts('ytInitialData') : null
+}
+
 async function fetchInitialData(path: string, label = path): Promise<any> {
+  // An own copy with nothing in it proves little, so that one is asked for again.
+  const own = ownInitialData(path)
+  if (own && extractFromData(own).length) return own
+
   const url = location.origin + path + (path.includes('?') ? '&' : '?') + 'df=' + Date.now()
   try {
     const res = await fetch(url, { credentials: 'include', headers: { Accept: 'text/html' } })
@@ -776,7 +807,7 @@ async function fetchInitialData(path: string, label = path): Promise<any> {
   }
 }
 
-export async function fetchFreshData(route: string): Promise<{ videos: Video[]; token: string | null } | null> {
+export async function fetchFreshData(route: string): Promise<FeedPage | null> {
   // No `|| '/'` fallback. That silently served the *homepage* for any unmapped route,
   // so /playlist?list=LL ("Liked") and /shorts/<id> rendered home-feed videos under a
   // Playlist/blank header - wrong content, presented as if it were right. Returning
@@ -784,70 +815,47 @@ export async function fetchFreshData(route: string): Promise<{ videos: Video[]; 
   const path = ROUTE_URLS[route]
   if (!path) { log(`fetchFreshData: no feed URL mapped for route "${route}"`); return null }
 
-  // If we are already on this route's page, its ytInitialData is right there in the
-  // document's own inline scripts. Re-fetching the page to parse the same JSON cost
-  // 3.3 MB on a real history feed. Home already read locally first via
-  // extractPageVideosWithContinuation; the other feeds never did.
-  if (location.pathname + location.search === path || location.pathname === path) {
-    const local = extractFromScripts('ytInitialData')
-    if (local) {
-      const videos = extractFromData(local)
-      if (videos.length) {
-        log(`fetchFreshData(${route}): served from this page's own ytInitialData, no fetch`)
-        return { videos, token: extractContinuationToken(local) }
-      }
-    }
-  }
-
   const d = await fetchInitialData(path, route)
   if (!d) return null
   return { videos: extractFromData(d), token: extractContinuationToken(d) }
 }
 
-export async function fetchSearchResults(query: string): Promise<PageResult> {
+export async function fetchSearchResults(query: string): Promise<FeedPage | null> {
   log(`=== fetchSearchResults: "${query}" ===`)
-  if (!query.trim()) return emptyPageResult()
-  const d = await fetchInitialData(`/results?search_query=${encodeURIComponent(query.trim())}`, 'search')
-  if (!d) return emptyPageResult()
-  const videos = extractFromData(d)
-  // extractChannelsFromData used to re-run extractSearchItems (and its full recursive
-  // scanChannelRenderers walk) over the same multi-megabyte payload just to pull the
-  // channels back out. They are already in `items`.
+  if (!query.trim()) return { videos: [], token: null }
+  // YouTube's own filter and sort choices, for a link that carries them.
+  const sp = new URLSearchParams(location.search).get('sp')
+  const d = await fetchInitialData(`/results?search_query=${encodeURIComponent(query)}${sp ? `&sp=${encodeURIComponent(sp)}` : ''}`, 'search')
+  if (!d) return null
   const items = extractSearchItems(d)
-  const channels = items.flatMap((i) => (i.kind === 'channel' ? [i.channel] : []))
+  // The deep scan, for a results page in a shape extractSearchItems doesn't know.
+  if (!items.some((i) => i.kind === 'video')) items.push(...extractFromData(d).map((video) => ({ kind: 'video' as const, video })))
   const token = extractSearchContinuationToken(d)
-  log(`fetchSearchResults: ${videos.length} videos, ${channels.length} channels, token=${token ? 'yes' : 'no'}`)
-  return { videos, channels, items, continuation: token }
+  log(`fetchSearchResults: ${items.length} items, token=${token ? 'yes' : 'no'}`)
+  return { videos: [], items, token }
 }
 
-export interface ChannelPageResult {
-  channel: Channel | null
-  videos: Video[]
-  continuation: string | null
-}
-
-export async function fetchChannelPage(channelId: string): Promise<ChannelPageResult> {
+export async function fetchChannelPage(channelId: string): Promise<FeedPage | null> {
   log(`=== fetchChannelPage: ${channelId} ===`)
-  if (!channelId) return { channel: null, videos: [], continuation: null }
+  if (!channelId) return { channel: null, videos: [], token: null }
 
   const d = await fetchInitialData(`/channel/${channelId}/videos`, 'channel')
     ?? await callInnerTube('browse', { browseId: channelId })
-  if (!d) return { channel: null, videos: [], continuation: null }
+  if (!d) return null
   const channel = extractChannelHeader(d)
   log(`browse header keys: ${Object.keys(d?.header ?? {}).join(', ')}`)
   const videos = extractFromData(d)
   const token = extractContinuationToken(d)
   log(`fetchChannelPage: "${channel?.name ?? ''}" ${videos.length} videos, token=${token ? 'yes' : 'no'}`)
-  return { channel, videos, continuation: token }
+  return { channel, videos, token }
 }
 
 // Paginates any browse feed - home, subscriptions, history, watch-later, channel -
 // since they all continue through the same `browse` endpoint with a continuation
 // token. Named for the channel feed originally, which was the only caller.
-export async function fetchBrowseContinuation(token: string): Promise<{ videos: Video[]; token: string | null }> {
+export async function fetchBrowseContinuation(token: string): Promise<FeedPage | null> {
   const data = await callInnerTube('browse', { continuation: token })
-  if (!data) return { videos: [], token: null }
-  return extractContinuationVideos(data)
+  return data && extractContinuationVideos(data)
 }
 
 export interface PlaylistItem {
@@ -885,15 +893,15 @@ export function extractChannelPlaylists(data: any): PlaylistItem[] {
   return [...out.values()]
 }
 
-export async function fetchChannelPlaylists(channelId: string): Promise<PlaylistItem[]> {
+export async function fetchChannelPlaylists(channelId: string): Promise<PlaylistItem[] | null> {
   if (!channelId) return []
   const d = await fetchInitialData(`/channel/${channelId}/playlists`, 'channel-playlists')
-  return d ? extractChannelPlaylists(d) : []
+  return d && extractChannelPlaylists(d)
 }
 
-export async function fetchUserPlaylists(): Promise<PlaylistItem[]> {
+export async function fetchUserPlaylists(): Promise<PlaylistItem[] | null> {
   const d = await fetchInitialData('/feed/playlists', 'playlists')
-  return d ? extractChannelPlaylists(d) : []
+  return d && extractChannelPlaylists(d)
 }
 
 export interface SavePlaylist {
@@ -929,7 +937,7 @@ export async function fetchSavePlaylists(videoId: string): Promise<SavePlaylist[
   // ponytail: the feed carries no saved-state, so the fallback picker shows every row
   // unchecked. Good enough to still save; drop it if get_add_to_playlist stays stable.
   const feed = await fetchUserPlaylists()
-  if (!feed.length) return []
+  if (!feed?.length) return []
   return [
     { id: 'WL', title: 'Watch later', saved: false },
     ...feed.map((p) => ({ id: p.id, title: p.title, saved: false })),
@@ -981,10 +989,10 @@ export interface PlaylistPageResult {
   token: string | null
 }
 
-export async function fetchPlaylistPage(playlistId: string): Promise<PlaylistPageResult> {
+export async function fetchPlaylistPage(playlistId: string): Promise<PlaylistPageResult | null> {
   if (!playlistId) return { title: '', videos: [], token: null }
   const d = await fetchInitialData(`/playlist?list=${encodeURIComponent(playlistId)}`, 'playlist')
-  if (!d) return { title: '', videos: [], token: null }
+  if (!d) return null
   const title =
     extractText(d?.header?.playlistHeaderRenderer?.title) || (d?.metadata?.playlistMetadataRenderer?.title ?? '')
   return { title, videos: extractFromData(d), token: extractContinuationToken(d) }
@@ -996,9 +1004,9 @@ export async function fetchPlaylistPage(playlistId: string): Promise<PlaylistPag
 // deduped away, so scroll-loading marked the feed exhausted after a single wasted fetch.
 export async function fetchSearchContinuation(
   token: string
-): Promise<{ items: SearchItem[]; token: string | null }> {
+): Promise<FeedPage | null> {
   const data = await callInnerTube('search', { continuation: token })
-  if (!data) return { items: [], token: null }
+  if (!data) return null
   const sink = newSearchItemSink()
   let next: string | null = null
   const commands = data.onResponseReceivedCommands ?? data.onResponseReceivedActions ?? []
@@ -1009,37 +1017,16 @@ export async function fetchSearchContinuation(
     }
   }
   log(`fetchSearchContinuation: ${sink.items.length} items, token=${next ? 'yes' : 'no'}`)
-  return { items: sink.items, token: next }
+  return { videos: [], items: sink.items, token: next }
 }
 
-export interface PageResult {
-  videos: Video[]
-  channels: Channel[]
-  items?: SearchItem[]
-  continuation: string | null
-}
-
-function emptyPageResult(): PageResult {
-  return { videos: [], channels: [], continuation: null }
-}
-
-export async function extractPageVideosWithContinuation(): Promise<PageResult> {
-
-  const syncData = extractFromScripts('ytInitialData')
-  if (syncData) {
-    const videos = extractFromData(syncData)
-    const token = extractContinuationToken(syncData)
-    if (videos.length) return { videos, channels: [], continuation: token }
-  }
+export async function extractPageVideosWithContinuation(): Promise<FeedPage | null> {
+  const own = ownInitialData('/')
+  const videos = own ? extractFromData(own) : []
+  if (videos.length) return { videos, token: extractContinuationToken(own) }
 
   const data = await callInnerTube('browse', { browseId: 'FEwhat_to_watch' })
-  if (data) {
-    const videos = extractFromData(data)
-    const token = extractContinuationToken(data)
-    if (videos.length) return { videos, channels: [], continuation: token }
-  }
-
-  return { videos: [], channels: [], continuation: null }
+  return data && { videos: extractFromData(data), token: extractContinuationToken(data) }
 }
 
 // YouTube serves a 200 for dead videos, playlists and channels and reports the
@@ -1481,6 +1468,12 @@ export function extractLikeStatus(): 'LIKE' | 'DISLIKE' | 'INDIFFERENT' | null {
   if (!data) return null
   const status = findIn(data, (o) => o.likeStatusEntity)?.likeStatus
   return status === 'LIKE' || status === 'DISLIKE' || status === 'INDIFFERENT' ? status : null
+}
+
+/** Whose page this is, brand channel included, or null when YouTube doesn't say. */
+export function accountId(): string | null {
+  return tryFindYTCfg()?.DATASYNC_ID
+    ?? extractFromScripts('ytInitialData')?.responseContext?.mainAppWebResponseContext?.datasyncId ?? null
 }
 
 // Signed-out check: ytcfg carries LOGGED_IN. Fail open when ytcfg is missing

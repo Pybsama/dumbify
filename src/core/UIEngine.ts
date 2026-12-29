@@ -242,6 +242,13 @@ export function emptyState(iconName: IconName, title: string, detail = ''): HTML
   )
 }
 
+/** The request failed, which is not the same as having nothing to show. */
+export function failedState(retry: () => void): HTMLElement {
+  const el = emptyState('info', 'Couldn’t load this', 'Check your connection, then try again.')
+  el.append(h('button', { class: 'df-btn', type: 'button', onclick: retry }, 'Try again'))
+  return el
+}
+
 export function renderNotFound(detail?: string) {
   content.appendChild(h('div', { class: 'df-404' },
     h('div', { class: 'df-page-icon' }, icon('search')),
