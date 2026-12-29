@@ -213,10 +213,14 @@ export function accentPicker(store: SettingsStore, full = false): HTMLElement {
   wrap.appendChild(custom)
 
   store.subscribe((s) => {
-    const hasWall = wallpaperShowing(s) && isHex(s.wallpaper.vibrant)
-    wall.input.disabled = !hasWall
-    wall.el.title = hasWall ? 'From wallpaper' : 'From wallpaper - add a wallpaper first'
-    wall.el.style.setProperty('--swatch', hasWall ? s.wallpaper.vibrant : 'transparent')
+    const why = s.wallpaper.source === 'none' ? ' - choose a wallpaper first'
+      : !wallpaperShowing(s) ? ' - turn on Show wallpaper first'
+      : !isHex(s.wallpaper.vibrant) ? ' - no colour found in this wallpaper' : ''
+    const label = `From wallpaper${why}`
+    wall.input.disabled = !!why
+    wall.input.setAttribute('aria-label', label)
+    wall.el.querySelector<HTMLElement>('.swatch-face')!.title = label
+    wall.el.style.setProperty('--swatch', why ? 'var(--df-text-3)' : s.wallpaper.vibrant)
     const isCustom = isHex(s.accent)
     custom.classList.toggle('is-set', isCustom)
     if (isCustom) {

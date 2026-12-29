@@ -177,6 +177,23 @@ describe('settings page', { skip }, () => {
     await h.until(async () => (await settings())?.accent === '#ff8800', { what: 'custom accent' })
   })
 
+  test('the From wallpaper accent is visible when it can’t be used, and says why', async () => {
+    const o = await h.options()
+    const input = o.locator('.swatch input[aria-label^="From wallpaper"]')
+    const face = o.locator('.swatch-face[title^="From wallpaper"]')
+    assert.equal(await input.isDisabled(), true)
+    assert.match(await face.getAttribute('title'), /choose a wallpaper first/)
+    assert.notEqual(await face.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
+    const hint = (what) => h.until(async () => what.test(await face.getAttribute('title')), { what: String(what) })
+    await h.patchSettings({ wallpaper: { source: 'preset', presetId: 'dusk' }, wallpaperEnabled: false })
+    await hint(/turn on Show wallpaper first/)
+    await h.patchSettings({ wallpaper: { source: 'upload', uploadId: 'up-x', kind: 'image' }, wallpaperEnabled: true })
+    await hint(/no colour found/)
+    await h.patchSettings({ wallpaper: { source: 'preset', presetId: 'dusk' } })
+    await hint(/^From wallpaper$/)
+    assert.equal(await input.isDisabled(), false)
+  })
+
   test('fonts: a featured face and one from the list', async () => {
     const o = await h.options('#typography')
     await o.locator('.font-featured .pick-card', { hasText: 'Serif' }).click()
