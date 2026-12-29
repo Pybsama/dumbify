@@ -1220,7 +1220,13 @@ video.df-wall {
   transition: background-color 120ms;
 }
 
-.df-item-row + .df-item-row::before {
+.df-item,
+.df-group-rows {
+  display: contents;
+}
+
+.df-item-row + .df-item-row::before,
+.df-item:has(> .df-item-row) + .df-item > .df-item-row::before {
   content: '';
   position: absolute;
   top: 0;
@@ -1235,7 +1241,8 @@ video.df-wall {
 }
 
 .df-item-row:hover::before,
-.df-item-row:hover + .df-item-row::before {
+.df-item-row:hover + .df-item-row::before,
+.df-item:hover + .df-item > .df-item-row::before {
   opacity: 0;
 }
 
@@ -1449,6 +1456,7 @@ video.df-wall {
 }
 
 #dumbify-root[data-layout="cards"] .df-item-list > :not(.df-item-row),
+#dumbify-root[data-layout="cards"] .df-item > .df-channel-card,
 #dumbify-root[data-layout="cards"] .df-date-group > .df-date-group-header {
   grid-column: 1 / -1;
 }

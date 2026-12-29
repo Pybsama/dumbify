@@ -174,6 +174,11 @@ function channelLabel(v: Video): HTMLElement {
   return el
 }
 
+// A row is a link, and a link can't be a list item too, so each sits in one with no box.
+const listItem = (el: HTMLElement) => h('div', { class: 'df-item', role: 'listitem' }, el)
+
+const rowTitle = (text: string) => h('span', { class: 'df-item-title', role: 'heading', 'aria-level': '3', text })
+
 function progressText({ progress, duration }: Video): string {
   if (!progress) return ''
   // The credits are not worth going back for.
@@ -186,8 +191,6 @@ function renderVideo(v: Video): HTMLElement {
   const row = h('a', { class: 'df-item-row' })
   linkTo(row, v.url)
 
-  const title = h('span', { class: 'df-item-title', text: v.title })
-
   // Fixed order - channel, views, date, progress - and absent fields simply not rendered, so the
   // separators (drawn in CSS) never leave a gap or a stray dot.
   const meta = h('span', { class: 'df-item-meta' })
@@ -199,14 +202,14 @@ function renderVideo(v: Video): HTMLElement {
 
   row.append(
     h('span', { class: 'df-item-number', 'aria-hidden': 'true' }),
-    h('span', { class: 'df-item-body' }, title, meta),
+    h('span', { class: 'df-item-body' }, rowTitle(v.title), meta),
     // Live streams have no length, and a badge inside the title was cut off by the
     // table layout's ellipsis - the length slot carries it instead.
     v.live
       ? h('span', { class: 'df-item-duration df-item-live', text: 'Live' })
       : h('span', { class: 'df-item-duration', text: v.duration }),
   )
-  return row
+  return listItem(row)
 }
 
 function renderPlaylistRow(p: PlaylistItem): HTMLElement {
@@ -216,10 +219,10 @@ function renderPlaylistRow(p: PlaylistItem): HTMLElement {
   if (p.videoCount) meta.appendChild(h('span', { class: 'df-item-count', text: p.videoCount }))
   row.append(
     h('span', { class: 'df-item-number', 'aria-hidden': 'true' }),
-    h('span', { class: 'df-item-body' }, h('span', { class: 'df-item-title', text: p.title }), meta),
+    h('span', { class: 'df-item-body' }, rowTitle(p.title), meta),
     h('span', { class: 'df-item-duration' }),
   )
-  return row
+  return listItem(row)
 }
 
 function skeletonRows(n = 8): DocumentFragment {
@@ -242,12 +245,14 @@ function tableHead(): HTMLElement {
   )
 }
 
-function dateGroup(label: string): { group: HTMLElement; count: HTMLElement } {
+function dateGroup(label: string) {
   const count = h('span', { class: 'df-group-count' })
+  const rows = h('div', { class: 'df-group-rows', role: 'list' })
   const group = h('div', { class: 'df-date-group' },
     label ? h('div', { class: 'df-date-group-header', role: 'heading', 'aria-level': '2' }, h('span', { text: label }), count) : null,
+    rows,
   )
-  return { group, count }
+  return { group, count, rows }
 }
 
 function withVerified<T extends HTMLElement>(el: T, ch: Channel): T {
@@ -259,7 +264,7 @@ function renderChannelCard(ch: Channel, banner = false): HTMLElement {
   const card = h('a', { class: banner ? 'df-channel-card df-channel-banner' : 'df-channel-card' })
   linkTo(card, `/channel/${ch.id}`)
   const body = h('span', { class: 'df-channel-card-body' },
-    withVerified(h('span', { class: 'df-channel-card-name', text: ch.name }), ch),
+    withVerified(h('span', { class: 'df-channel-card-name', role: 'heading', 'aria-level': '3', text: ch.name }), ch),
     h('span', { class: 'df-channel-card-meta', text: [ch.subscribers, ch.videoCount].filter(Boolean).join(' · ') || 'Channel' }),
   )
   if (ch.description) body.appendChild(h('span', { class: 'df-channel-card-desc', text: ch.description }))
@@ -396,11 +401,11 @@ function shortsBundle(): HTMLElement {
     ),
     h('span', { class: 'df-shorts-arrow', 'aria-hidden': 'true' }, icon('chevron')),
   )
-  return h('details', { class: 'df-shorts-bundle' }, summary, h('div', { class: 'df-shorts-items' }))
+  return h('details', { class: 'df-shorts-bundle' }, summary, h('div', { class: 'df-shorts-items', role: 'list' }))
 }
 
 function updateShortsCount(box: HTMLElement) {
-  const n = box.querySelectorAll('.df-shorts-items > .df-item-row').length
+  const n = box.querySelector('.df-shorts-items')!.childElementCount
   box.querySelector('.df-shorts-count')!.textContent = n === 1 ? '1 short' : `${n} shorts`
 }
 
@@ -435,7 +440,9 @@ export const homeFeedFeature: Feature = {
     const showsVideos = nav.route !== 'playlists'
     const head = tableHead()
     head.hidden = !showsVideos
-    const list = h('div', { id: 'df-feed', class: 'df-item-list', 'aria-busy': 'true' })
+    // These two are a list per date group instead.
+    const grouped = nav.route === 'subscriptions' || nav.route === 'history'
+    const list = h('div', { id: 'df-feed', class: 'df-item-list', role: grouped ? null : 'list', 'aria-busy': 'true' })
     list.appendChild(skeletonRows())
     content.append(head, list)
 
@@ -458,7 +465,7 @@ export const homeFeedFeature: Feature = {
     let currentTab = 'videos'
     let playlists: Promise<PlaylistItem[]> | null = null
     let historyBucket: string | null = null
-    let historyGroup: HTMLElement | null = null
+    let historyRows: HTMLElement | null = null
     let historyCount: HTMLElement | null = null
     let historyGroupSize = 0
     let subscriptionsFilter = 'All'
@@ -559,7 +566,7 @@ export const homeFeedFeature: Feature = {
           bucket = { ...dateGroup(label), size: 0, age }
           subscriptionGroups.set(label, bucket)
         }
-        bucket.group.append(...items.map(renderVideo))
+        bucket.rows.append(...items.map(renderVideo))
         bucket.size += items.length
         bucket.count.textContent = String(bucket.size)
       }
@@ -582,23 +589,21 @@ export const homeFeedFeature: Feature = {
     // an expanded Shorts bundle survives the next scroll page.
     function appendHistoryVideo(v: Video) {
       const bucket = v.watchedOn ?? ''
-      if (bucket && bucket !== historyBucket) {
+      if (!historyRows || (bucket && bucket !== historyBucket)) {
         historyBucket = bucket
         const made = dateGroup(bucket)
-        historyGroup = made.group
+        historyRows = made.rows
         historyCount = made.count
         historyGroupSize = 0
-        list.appendChild(historyGroup)
+        list.appendChild(made.group)
       }
       historyGroupSize++
       if (historyCount) historyCount.textContent = String(historyGroupSize)
-      const target: HTMLElement = historyGroup ?? list
-      if (!v.short) { target.appendChild(renderVideo(v)); return }
+      if (!v.short) { historyRows.appendChild(renderVideo(v)); return }
       // Reuse the trailing bundle so a run split across two scroll pages stays one row.
-      const last = target.lastElementChild
-      const box = last?.classList.contains('df-shorts-bundle')
-        ? (last as HTMLElement)
-        : target.appendChild(shortsBundle())
+      const last = historyRows.lastElementChild?.querySelector<HTMLElement>('.df-shorts-bundle')
+      const box = last ?? shortsBundle()
+      if (!last) historyRows.appendChild(listItem(box))
       box.querySelector('.df-shorts-items')!.appendChild(renderVideo(v))
       updateShortsCount(box)
     }
@@ -651,7 +656,7 @@ export const homeFeedFeature: Feature = {
           videos.push(item.video)
         }
       }
-      channels.forEach((c) => list.appendChild(renderChannelCard(c)))
+      channels.forEach((c) => list.appendChild(listItem(renderChannelCard(c))))
       videos.forEach((v) => list.appendChild(renderVideo(v)))
       return channels.length + videos.length
     }

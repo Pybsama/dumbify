@@ -39,10 +39,10 @@ describe('reading view', { skip }, () => {
   test('the home feed renders as a numbered list by default', async () => {
     const p = await h.youtube('/')
     await p.waitForSelector('.df-item-row:not(.df-skeleton)')
-    assert.equal(await p.locator('#df-feed > .df-item-row').count(), 18)
+    assert.equal(await p.locator('#df-feed > .df-item > .df-item-row').count(), 18)
     assert.equal(await rootAttr(p, 'layout'), 'list')
     // Numbers are a CSS counter: every row counts, and each one shows the counter.
-    assert.equal(await p.locator('#df-feed > .df-item-row').first().evaluate((el) => getComputedStyle(el).counterIncrement), 'df-item 1')
+    assert.equal(await p.locator('#df-feed > .df-item > .df-item-row').first().evaluate((el) => getComputedStyle(el).counterIncrement), 'df-item 1')
     assert.match(await p.locator('.df-item-number').first().evaluate((el) => getComputedStyle(el, '::before').content), /counter\(df-item/)
     assert.match(await p.locator('.df-page-title').textContent(), /^Good (morning|afternoon|evening)$/)
     assert.deepEqual(h.errors, [])
@@ -97,7 +97,7 @@ describe('reading view', { skip }, () => {
     await h.setSettings({ ...V2, showViews: false, showNumbers: false })
     const p = await h.youtube('/')
     await p.waitForSelector('.df-item-row:not(.df-skeleton)')
-    const row = p.locator('#df-feed > .df-item-row').first()
+    const row = p.locator('#df-feed > .df-item > .df-item-row').first()
     assert.equal(await row.locator('.df-item-views').evaluate((el) => getComputedStyle(el).display), 'none')
     assert.equal(await row.locator('.df-item-number').evaluate((el) => getComputedStyle(el).display), 'none')
     // Views gone, so the date's separator now follows the channel directly.
@@ -505,6 +505,20 @@ describe('reading view', { skip }, () => {
     assert.ok(await top('.df-item-duration') < await top('.df-item-progress'))
   })
 
+  test('lists are lists, and titles are headings, for screen readers', async () => {
+    const lists = async (path) => {
+      const p = await h.youtube(path)
+      await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+      const all = p.locator('#dumbify-content').getByRole('list')
+      return { p, sizes: await Promise.all((await all.all()).map((l) => l.locator(':scope > [role="listitem"]').count())) }
+    }
+    const home = await lists('/')
+    assert.deepEqual(home.sizes, [18])
+    assert.equal(await home.p.getByRole('listitem').first().getByRole('link').first().getByRole('heading', { level: 3 }).count(), 1)
+    // The Shorts of one day are one item of its list, and a closed list of their own.
+    assert.deepEqual((await lists('/feed/history')).sizes, [4, 4, 4])
+  })
+
   test('history groups by day, counts each day, and bundles Shorts without numbering them', async () => {
     const p = await h.youtube('/feed/history')
     await p.waitForSelector('.df-date-group')
@@ -515,7 +529,7 @@ describe('reading view', { skip }, () => {
     assert.equal(await bundle.count(), 1)
     assert.equal(await bundle.locator('.df-shorts-count').textContent(), '3 shorts')
     await bundle.locator('summary').click()
-    assert.equal(await bundle.locator('.df-shorts-items > .df-item-row').count(), 3)
+    assert.equal(await bundle.locator('.df-shorts-items .df-item-row').count(), 3)
     // Shorts carry the mark instead of a number and do not advance the count.
     const increments = await p.locator('.df-date-group').first().locator('.df-item-row')
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).counterIncrement))
