@@ -224,18 +224,6 @@ export type SearchItem =
   | { kind: 'video'; video: Video }
   | { kind: 'channel'; channel: Channel }
 
-function scanChannelRenderers(obj: any, depth = 0, maxDepth = 20, out: Channel[] = []): Channel[] {
-  if (depth > maxDepth || typeof obj !== 'object' || obj === null) return out
-  if (Array.isArray(obj)) {
-    for (const item of obj) scanChannelRenderers(item, depth + 1, maxDepth, out)
-    return out
-  }
-  const c = channelFromRenderer(obj.channelRenderer)
-  if (c) out.push(c)
-  for (const key of Object.keys(obj)) scanChannelRenderers(obj[key], depth + 1, maxDepth, out)
-  return out
-}
-
 interface SearchItemSink {
   items: SearchItem[]
   seenVideos: Set<string>
@@ -268,9 +256,7 @@ function extractSearchItems(data: any): SearchItem[] {
     for (const item of (sec?.itemSectionRenderer?.contents ?? [])) collectSearchItem(item, sink)
   }
 
-  for (const c of scanChannelRenderers(data)) {
-    if (!sink.seenChannels.has(c.id)) { sink.seenChannels.add(c.id); sink.items.push({ kind: 'channel', channel: c }) }
-  }
+  findIn(data, (o) => { if (o.channelRenderer) collectSearchItem(o, sink) })
   return sink.items
 }
 

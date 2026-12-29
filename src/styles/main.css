@@ -2504,11 +2504,6 @@ video.df-wall {
   font-size: var(--df-ui-size);
 }
 
-/* Several parts are flex, which would otherwise beat the attribute. */
-.df-comments [hidden] {
-  display: none;
-}
-
 .df-comments-title {
   margin: 0 0 14px;
   font-weight: 600;
@@ -2772,7 +2767,7 @@ video.df-wall {
   .df-seg > label:has(:checked),
   .df-font-tile[aria-checked="true"],
   .df-nav-link.df-active,
-  .df-chip.df-active,
+  .df-chip[aria-pressed="true"],
   .df-tab.df-active,
   .df-btn.df-on {
     border: 2px solid Highlight;

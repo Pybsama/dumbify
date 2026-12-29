@@ -176,7 +176,9 @@ export function mountUI() {
   main.append(sheet)
   // The scrim shares .df-layout's stacking context with the drawer, beneath it.
   layout.append(scrim, sidebar, main)
-  root.append(backdrop, layout)
+  // Here from the start: most screen readers don't read a status that arrives with its text.
+  toasts = h('div', { role: 'status' })
+  root.append(backdrop, layout, toasts)
   document.body.appendChild(root)
 
   // The document is locked, so Space, Page Down and the arrows need the sheet focused. Once
@@ -267,14 +269,14 @@ export function isDrawerOpen(): boolean {
 
 // ---- Shared bits of page ----
 
+let toasts: HTMLElement
 let toastTimer: number | null = null
 
 /** A brief message at the bottom of the window. One that offers an Undo stays longer. */
 export function showToast(message: string, undo?: () => void) {
-  root.querySelector('.df-toast')?.remove()
-  const t = h('div', { class: 'df-toast', role: 'status' }, message,
+  const t = h('div', { class: 'df-toast' }, message,
     undo ? h('button', { class: 'df-toast-action', type: 'button', text: 'Undo', onclick: () => { t.remove(); undo() } }) : null)
-  root.appendChild(t)
+  toasts.replaceChildren(t)
   if (toastTimer !== null) window.clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => t.remove(), undo ? 8000 : 2600)
 }

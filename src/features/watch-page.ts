@@ -489,7 +489,7 @@ function bindFullscreen(signal: AbortSignal) {
 // autoplay setting is left alone. Hiding the end from the player instead makes it replay.
 function bindStayPut(signal: AbortSignal) {
   let asked = -Infinity
-  const onInput = (e: Event) => { asked = e.timeStamp }
+  const onInput = (e: Event) => { if (e.type === 'click' || !isTypingTarget(e.target)) asked = e.timeStamp }
   window.addEventListener('click', onInput, { capture: true, signal })
   window.addEventListener('keydown', onInput, { capture: true, signal })
   window.addEventListener('yt-navigate', (e) => {

@@ -2,6 +2,7 @@ import type { Feature, NavigationState, Video, Channel, Route } from '../types'
 import { content, renderNotFound, renderNoView, sheet, onAppearance, emptyState, failedState, showToast } from '../core/UIEngine'
 import { accountId, extractPageError, extractPageVideosWithContinuation, fetchFreshData, fetchBrowseContinuation, fetchSearchContinuation, fetchSearchResults, fetchChannelPage, fetchChannelPlaylists, fetchUserPlaylists, fetchPlaylistPage, setChannelSubscription } from '../core/DataExtractor'
 import type { FeedPage, SearchItem, PlaylistItem } from '../core/DataExtractor'
+import { dropPrefetched } from '../core/page-weight'
 import { savedList, saveList, type SavedList } from '../core/last-list'
 import { navigateTo, linkTo } from '../core/PageManager'
 import { wantsNewTab } from '../core/links'
@@ -331,6 +332,7 @@ async function handleSubscribeClick(btn: HTMLButtonElement, ch: Channel) {
   const ok = !!params && await setChannelSubscription(ch.id, want, params)
   btn.disabled = false
   if (ok) {
+    dropPrefetched()
     ch.subscribed = want
     if (!want && ch.subParams) {
       showToast(`Unsubscribed from ${ch.name}`, () => { if (!ch.subscribed && !btn.disabled) handleSubscribeClick(btn, ch) })

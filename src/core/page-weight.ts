@@ -48,14 +48,20 @@ export function restoreYouTubeApp(): boolean {
 
 /** Chrome and Edge fetch a link's page while the pointer rests on it. Firefox ignores this. */
 export function prefetchLinks() {
-  // Lists that change under the reader wait for the press: a copy from an earlier hover
-  // could miss the video just saved or watched.
-  const live = { href_matches: ['/playlist\\?*', '/feed/history', '/feed/playlists'] }
-  const ours = { selector_matches: '#dumbify-root a' }
+  // Named pages only: a link in a comment must not reach its site, or /logout, before a click.
+  const links = (eagerness: string, ...pages: string[]) =>
+    ({ where: { and: [{ selector_matches: '#dumbify-root a' }, { href_matches: pages }] }, eagerness })
   const rules = { prefetch: [
-    { where: { and: [ours, { not: live }] }, eagerness: 'moderate' },
-    { where: { and: [ours, live] }, eagerness: 'conservative' },
+    links('moderate', '/', '/watch\\?*', '/results\\?*', '/@*', '/channel/*', '/feed/subscriptions'),
+    // Lists that change under the reader wait for the press: a copy from an earlier hover
+    // could miss the video just saved or watched.
+    links('conservative', '/playlist\\?*', '/feed/history', '/feed/playlists'),
   ] }
   const nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce
   document.body.append(h('script', { type: 'speculationrules', nonce, text: JSON.stringify(rules) }))
+}
+
+/** Pages fetched before a change still show the old state. Without its rules, the browser drops them. */
+export function dropPrefetched() {
+  document.querySelector('script[type="speculationrules"]')?.remove()
 }

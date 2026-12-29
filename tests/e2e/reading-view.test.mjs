@@ -325,11 +325,13 @@ describe('reading view', { skip }, () => {
     const style = (sel, prop) => p.locator(sel).first().evaluate((el, k) => getComputedStyle(el)[k], prop)
     assert.equal(await style('.df-menu .df-switch', 'outlineStyle'), 'solid')
     assert.equal(await style('.df-seg > label:has(:checked)', 'borderTopWidth'), '2px')
-    // The Save menu's own rows, without the requests that fill it.
+    // A date filter and the Save menu's own rows, without the pages that fill them.
     await p.evaluate(() => {
+      document.getElementById('dumbify-content').insertAdjacentHTML('beforeend', '<button class="df-chip" aria-pressed="true">Today</button>')
       const row = (on) => `<button class="df-save-row ${on}"><span class="df-save-row-box"><svg class="df-icon"></svg></span></button>`
       document.getElementById('dumbify-content').insertAdjacentHTML('beforeend', row('') + row('df-save-row--on'))
     })
+    assert.equal(await style('.df-chip', 'borderTopWidth'), '2px')
     assert.equal(await style('.df-save-row:not(.df-save-row--on) .df-icon', 'visibility'), 'hidden')
     assert.equal(await style('.df-save-row--on .df-icon', 'visibility'), 'visible')
   })
@@ -675,12 +677,15 @@ describe('reading view', { skip }, () => {
     const p = await channel(CHANNEL)
     const calls = []
     p.on('request', (r) => { if (r.url().includes('/subscription/')) calls.push(new URL(r.url()).pathname.split('/').pop()) })
+    // Screen readers skip a status that arrives together with its text.
+    assert.equal(await p.locator('#dumbify-root > [role="status"]').count(), 1)
     await p.getByRole('button', { name: 'Unsubscribe from Workshop Notes' }).click()
     await p.locator('.df-toast', { hasText: 'Unsubscribed from Workshop Notes' }).getByRole('button', { name: 'Undo' }).click({ timeout: 5000 })
     await p.getByRole('button', { name: 'Unsubscribe from Workshop Notes' }).waitFor()
     await h.until(() => calls.length === 2, { what: 'both requests' })
     assert.deepEqual(calls, ['unsubscribe', 'subscribe'])
     assert.equal(await p.locator('.df-toast').count(), 0)
+    assert.equal(await p.locator('script[type="speculationrules"]').count(), 0, 'pages fetched before the change are dropped')
   })
 
   test('a row says how much of the video is left, or that it was watched', async () => {
@@ -1740,7 +1745,7 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
   test('a finished video stays put, unless a playlist has another one', async () => {
     const videos = sampleVideos(3)
     // What YouTube's player sets off when its countdown runs out; the app then loads the video.
-    const moves = async (options, where, ask) => {
+    const moves = async (options, where, ask, typeIn) => {
       const p = await watch(options, where)
       await p.waitForSelector('.df-native-player')
       await p.evaluate((asked) => {
@@ -1751,12 +1756,15 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
         if (asked) document.addEventListener('keydown', go)
         else go()
       }, !!ask)
+      if (typeIn) await p.focus(typeIn)
       if (ask) await p.keyboard.press('Shift+N')
       return p.evaluate(() => window.moved)
     }
     const inList = (current) => [{ panel: playlistPanel({ videos, current }) }, { list: 'PLe2e', video: videos[current] }]
-    const [alone, asked, next, last] = await Promise.all([moves(), moves({}, {}, true), moves(...inList(0)), moves(...inList(2))])
-    assert.deepEqual({ alone, asked, next, last }, { alone: false, asked: true, next: true, last: false })
+    const [alone, asked, typing, next, last] = await Promise.all([
+      moves(), moves({}, {}, true), moves({}, {}, true, '.df-search-input'), moves(...inList(0)), moves(...inList(2)),
+    ])
+    assert.deepEqual({ alone, asked, typing, next, last }, { alone: false, asked: true, typing: false, next: true, last: false })
   })
 
   test('nothing is laid over the end of a video', async () => {
@@ -1847,5 +1855,19 @@ describe('the YouTube app behind the page', { skip }, () => {
     const { errorType, sourceText } = await rules
     assert.equal(errorType, undefined)
     assert.equal(JSON.parse(sourceText).prefetch.length, 2)
+  })
+
+  test('a link in a comment can’t reach another site, or sign you out, before a click', async () => {
+    const p = await open('/')
+    await p.waitForSelector('#df-feed a.df-item-row')
+    const cdp = await h.context.newCDPSession(p)
+    let urls = []
+    cdp.on('Preload.preloadingAttemptSourcesUpdated', (e) => { urls = e.preloadingAttemptSources.map((s) => s.key.url) })
+    await cdp.send('Preload.enable')
+    await p.evaluate(() => document.getElementById('dumbify-content').insertAdjacentHTML('beforeend',
+      '<a href="https://example.com/">outside</a><a href="/logout">signs you out</a><a href="/results?search_query=trams">inside</a>'))
+    await h.until(() => urls.some((u) => u.endsWith('/results?search_query=trams')), { what: 'the new links' })
+    assert.ok(urls.some((u) => u.includes('/watch?v=')))
+    assert.deepEqual(urls.filter((u) => /example|logout/.test(u)), [])
   })
 })

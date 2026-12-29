@@ -46,3 +46,12 @@ test('the oldest lists make room for new ones', () => {
   at.pathname = '/a'
   assert.equal(savedList('me'), null)
 })
+
+test('a list too long to keep leaves the others alone', () => {
+  saveList('me', list())
+  at.pathname = '/long'
+  saveList('me', list('x'.repeat(500_000)))
+  assert.equal(savedList('me'), null)
+  at.pathname = '/'
+  assert.ok(savedList('me'))
+})

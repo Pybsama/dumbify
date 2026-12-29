@@ -37,7 +37,9 @@ export function saveList(account: string | null, list: SavedList) {
   if (!account) return
   try {
     const id = entryId()
-    const entries = [...entriesOf(account).filter((e) => e.id !== id), { ...list, id, account, at: Date.now() }]
+    const entry = { ...list, id, account, at: Date.now() }
+    if (JSON.stringify([entry]).length > MAX_CHARS) return
+    const entries = [...entriesOf(account).filter((e) => e.id !== id), entry]
     while (JSON.stringify(entries).length > MAX_CHARS) entries.shift()
     sessionStorage.setItem(KEY, JSON.stringify(entries))
   } catch { /* storage full or blocked: Back just loads the list again */ }
