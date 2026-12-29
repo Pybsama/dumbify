@@ -401,6 +401,22 @@ describe('reading view', { skip }, () => {
     await saved('mode', 'light')
   })
 
+  test('view menu: a choice that could not be saved is not left marked', async () => {
+    const p = await h.youtube('/')
+    await p.click('.df-topbar [aria-label="View options"]')
+    const picked = (title) => p.locator(`.df-menu label[title="${title}"] input`).evaluate((el) => el.checked)
+    // An invalidated extension is how a save fails in a tab left open over an update.
+    const cdp = await h.context.newCDPSession(p)
+    const worlds = []
+    cdp.on('Runtime.executionContextCreated', (e) => worlds.push(e.context))
+    await cdp.send('Runtime.enable')
+    const { id } = worlds.find((w) => w.origin.startsWith('chrome-extension://'))
+    await cdp.send('Runtime.evaluate', { contextId: id, expression: 'chrome.storage.local.set = () => Promise.reject(new Error("no"))' })
+    await p.locator('.df-menu label[title="Cards"]').click()
+    await p.waitForSelector('.df-toast')
+    assert.deepEqual([await picked('Cards'), await picked('List')], [false, true])
+  })
+
   test('view menu: quick clicks on the size stepper are each a step', async () => {
     await h.setSettings({ ...V2, fontSize: 20 })
     const p = await h.youtube('/')

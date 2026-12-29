@@ -3,7 +3,7 @@
 // click away in Settings.
 
 import { setSettings } from '../core/storage'
-import { onAppearance, root, showToast, useNormalYouTube } from '../core/UIEngine'
+import { currentSettings, onAppearance, root, showToast, useNormalYouTube } from '../core/UIEngine'
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, type DumbifySettings } from '../core/settings'
 import { FONTS } from '../core/themes'
 import { wallpaperShowing } from '../core/appearance'
@@ -12,13 +12,18 @@ import { icon, type IconName } from '../ui/icons'
 import { shortcutLabel } from '../ui/routes'
 
 let close: (() => void) | null = null
+/** Shows what is stored again, after a choice that wasn't. */
+let repaint: (() => void) | null = null
 
 export function closeViewMenu() {
   close?.()
 }
 
 export function save(patch: Partial<DumbifySettings>) {
-  setSettings(patch).catch((err) => showToast(err instanceof Error ? err.message : 'Couldn’t save that change'))
+  setSettings(patch).catch((err) => {
+    repaint?.()
+    showToast(err instanceof Error ? err.message : 'Couldn’t save that change')
+  })
 }
 
 // Choices to come back to, kept with the page: a quick switch forgets them otherwise.
@@ -96,11 +101,7 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
     const next = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, (pending ?? size) + d))
     pending = next
     paintSize(next)
-    setSettings({ fontSize: next }).catch((err) => {
-      pending = null
-      paintSize(size)
-      showToast(err instanceof Error ? err.message : 'Couldn’t save that change')
-    })
+    save({ fontSize: next })
   }
   smaller.addEventListener('click', () => step(-1))
   larger.addEventListener('click', () => step(1))
@@ -159,7 +160,7 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
     h('span', { text: `${shortcutLabel('L', true)} Dark mode` }),
   ))
 
-  const unsubscribe = onAppearance((s) => {
+  const paint = (s: DumbifySettings) => {
     size = s.fontSize
     // An echo of an earlier step is not news; the one that matches the last ask settles it.
     if (pending === s.fontSize) pending = null
@@ -172,7 +173,12 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
     mode.paint(s.mode)
     wallRow.hidden = s.wallpaper.source === 'none'
     setSwitch(wallSwitch, wallpaperShowing(s))
-  })
+  }
+  const unsubscribe = onAppearance(paint)
+  repaint = () => {
+    pending = null
+    paint(currentSettings())
+  }
 
   return { menu, unsubscribe }
 }
@@ -205,6 +211,7 @@ export function toggleViewMenu(button: HTMLElement) {
     menu.remove()
     button.setAttribute('aria-expanded', 'false')
     close = null
+    repaint = null
   }
   menu.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
 }
