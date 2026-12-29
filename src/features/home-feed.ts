@@ -702,9 +702,12 @@ export const homeFeedFeature: Feature = {
     async function loadMore() {
       loadingMore = true
       foot.replaceChildren()
+      const loading = [...skeletonRows(2).children]
+      list.append(...loading)
       const more = nav.route === 'search' ? fetchSearchContinuation : fetchBrowseContinuation
       const result = await more(continuationToken!).catch(() => null)
       if (cancelled) return
+      loading.forEach((row) => row.remove())
       if (!result) {
         // loadingMore stays set, so only the button asks again and not every scroll.
         foot.replaceChildren('Couldn’t load more.', h('button', { class: 'df-btn', type: 'button', onclick: retryMore }, 'Try again'))

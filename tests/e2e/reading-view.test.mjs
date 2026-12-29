@@ -465,7 +465,7 @@ describe('reading view', { skip }, () => {
     await p.locator('.df-empty-title', { hasText: 'No playlists to show' }).waitFor()
   })
 
-  test('a list whose next page fails keeps its place and can try again', async () => {
+  test('a list shows its next page loading, and can try again when that fails', async () => {
     const p = await h.context.newPage()
     p.setDefaultTimeout(5000)
     const [first, later] = [sampleVideos(30).slice(0, 20), sampleVideos(30).slice(20)]
@@ -476,8 +476,11 @@ describe('reading view', { skip }, () => {
       await p.unrouteAll()
       const asked = []
       let online = false
+      let release
+      const held = new Promise((resolve) => { release = resolve })
       await p.route(`https://www.youtube.com${path}`, (r) => r.fulfill({ contentType: 'text/html', body }))
-      await p.route('**/youtubei/**', (r) => {
+      await p.route('**/youtubei/**', async (r) => {
+        await held
         asked.push(r.request().postDataJSON().continuation)
         return online ? r.fulfill({ json: more }) : r.abort()
       })
@@ -486,6 +489,8 @@ describe('reading view', { skip }, () => {
       await rows.first().waitFor()
       const scroll = (to) => p.locator('.df-sheet').evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0 }, to)
       await scroll(true)
+      await p.locator('#df-feed > .df-skeleton').nth(1).waitFor({ state: 'attached' })
+      release()
       const again = p.getByRole('button', { name: 'Try again' })
       await again.waitFor()
       await scroll(false)
@@ -497,6 +502,7 @@ describe('reading view', { skip }, () => {
       assert.deepEqual(asked, ['page-two', 'page-two'])
       assert.ok(await rows.nth(19).evaluate((el) => el === document.activeElement))
       assert.equal(await again.count(), 0)
+      assert.equal(await p.locator('#df-feed .df-skeleton').count(), 0)
     }
   })
 
