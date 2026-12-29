@@ -347,6 +347,7 @@ export function shortcutsSection(): HTMLElement {
     row('Show or hide the sidebar', '', keys(mod, '\\')),
     row('Switch light and dark', '', keys(mod, shift, 'L')),
     row('Full-screen video', 'On a watch page.', keys('F')),
+    row('Post a comment or reply', 'While typing it.', keys(mod, 'Enter')),
     row('Close a menu', '', keys('Esc')),
   )
 }

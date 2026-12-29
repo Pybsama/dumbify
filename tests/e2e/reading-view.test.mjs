@@ -530,6 +530,7 @@ describe('reading view', { skip }, () => {
   test('watch page: a video nobody has commented on says so', async () => {
     const { p } = await comments({ comments: commentsPage([]), create_comment: { ok: 1 } })
     await p.waitForSelector('text=No comments yet. Start the conversation.')
+    assert.match(await p.locator('.df-comment-composer button').getAttribute('title'), /^Post \((⌘|Ctrl )Enter\)$/)
     await p.fill('.df-comment-composer textarea', 'First')
     await p.click('.df-comment-composer button')
     await p.waitForSelector('text=Posted')

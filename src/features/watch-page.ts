@@ -23,7 +23,7 @@ import {
 } from '../core/DataExtractor'
 import { linkTo } from '../core/PageManager'
 import { h, avatar } from '../ui/dom'
-import { UI_LOCALE } from '../ui/routes'
+import { UI_LOCALE, shortcutLabel } from '../ui/routes'
 import { icon } from '../ui/icons'
 import { setCrumbs } from './shell'
 
@@ -659,7 +659,7 @@ function toggleReplyBox(c: CommentItem, host: HTMLElement, replyBtn: HTMLButtonE
   }
   const input = h('textarea', { class: 'df-comment-input', rows: '1', placeholder: `Reply to ${c.author}…`, 'aria-label': `Reply to ${c.author}` })
   autoGrow(input)
-  const submit = h('button', { class: 'df-btn df-btn-primary df-comment-submit', type: 'button', text: 'Reply' })
+  const submit = h('button', { class: 'df-btn df-btn-primary df-comment-submit', type: 'button', title: `Reply (${shortcutLabel('Enter')})`, text: 'Reply' })
   submit.onclick = async () => {
     const text = input.value.trim()
     if (!text || submit.disabled) return
@@ -756,7 +756,7 @@ function buildCommentsSection(): HTMLElement {
   const input = h('textarea', { class: 'df-comment-input', rows: '1', placeholder: 'Add a comment…', 'aria-label': 'Add a comment' })
   autoGrow(input)
 
-  const postBtn = h('button', { class: 'df-btn df-btn-primary df-comment-submit', type: 'button', text: 'Post' })
+  const postBtn = h('button', { class: 'df-btn df-btn-primary df-comment-submit', type: 'button', title: `Post (${shortcutLabel('Enter')})`, text: 'Post' })
   postBtn.onclick = async () => {
     const text = input.value.trim()
     if (!text || postBtn.disabled) return
