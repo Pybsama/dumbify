@@ -11,7 +11,7 @@ export default defineManifest(({ mode }) => {
     name: firefox || mode === 'edge'
       ? 'Dumbify - Text-based YouTube, no thumbnails'
       : 'Dumbify - Customizable text-based YouTube, no thumbnails or distractions',
-    version: '2.0.0',
+    version: '2.1.0',
     description: 'Turn YouTube into a calm reading list: no thumbnails, no autoplay, no clutter. 19 themes, layouts, GIF wallpapers, custom fonts.',
     content_scripts: [
       {
