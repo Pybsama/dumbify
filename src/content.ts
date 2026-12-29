@@ -8,17 +8,18 @@ import { watchPageFeature } from './features/watch-page'
 
 let page: Feature | null = null
 
-// Shorts have no dedicated view: a single short plays through the normal watch
-// page, and the shorts feed itself has no equivalent here, so it falls back home.
-function redirectShorts(): boolean {
-  if (!/^\/shorts(\/|$)/.test(location.pathname)) return false
-  const id = location.pathname.match(/^\/shorts\/([\w-]{11})/)?.[1]
-  location.replace(id ? `https://www.youtube.com/watch?v=${id}` : 'https://www.youtube.com/')
+// A short or a live link plays through the normal watch page. The shorts feed itself has
+// no equivalent here, so it falls back home.
+function redirectToWatch(): boolean {
+  const id = location.pathname.match(/^\/(?:shorts|live)\/([\w-]{11})(?:\/|$)/)?.[1]
+  if (!id && !/^\/shorts(\/|$)/.test(location.pathname)) return false
+  const t = new URLSearchParams(location.search).get('t')
+  location.replace(id ? `/watch?v=${id}${t ? `&t=${encodeURIComponent(t)}` : ''}` : '/')
   return true
 }
 
 function sync(nav: NavigationState) {
-  if (redirectShorts()) return
+  if (redirectToWatch()) return
   // Every route but /watch - 'unknown' too, which it turns into a 404 or a redirect - is the feed.
   const next = nav.route === 'watch' ? watchPageFeature : homeFeedFeature
   if (page) shellFeature.update(nav)
@@ -77,7 +78,7 @@ function init() {
   safeSync(getNavigationState())
 }
 
-if (!redirectShorts()) {
+if (!redirectToWatch()) {
   // Before YouTube paints anything: the page colour of the reader's own theme, so a
   // dark theme's first frame is dark.
   paintEarly()

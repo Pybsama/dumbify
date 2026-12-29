@@ -401,6 +401,13 @@ describe('reading view', { skip }, () => {
     assert.ok(video.width >= 600, `video is ${video.width}px wide at 1280`)
   })
 
+  test('a /live/ link opens the stream, at its time', async () => {
+    const p = await h.context.newPage()
+    await p.goto('https://www.youtube.com/live/vid00000000?t=90')
+    await p.waitForSelector('.df-watch-title')
+    assert.equal(new URL(p.url()).pathname + new URL(p.url()).search, '/watch?v=vid00000000&t=90')
+  })
+
   test('a popped-out player is left to YouTube', async () => {
     // Pop-out extensions open /embed/<id> in a window of its own; the reading view took
     // it over and sent it to the home page (#68).
