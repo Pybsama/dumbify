@@ -477,6 +477,18 @@ describe('reading view', { skip }, () => {
     }
   })
 
+  test('channel: unsubscribing offers an Undo', async () => {
+    const p = await channel(CHANNEL)
+    const calls = []
+    p.on('request', (r) => { if (r.url().includes('/subscription/')) calls.push(new URL(r.url()).pathname.split('/').pop()) })
+    await p.getByRole('button', { name: 'Unsubscribe from Workshop Notes' }).click()
+    await p.locator('.df-toast', { hasText: 'Unsubscribed from Workshop Notes' }).getByRole('button', { name: 'Undo' }).click({ timeout: 5000 })
+    await p.getByRole('button', { name: 'Unsubscribe from Workshop Notes' }).waitFor()
+    await h.until(() => calls.length === 2, { what: 'both requests' })
+    assert.deepEqual(calls, ['unsubscribe', 'subscribe'])
+    assert.equal(await p.locator('.df-toast').count(), 0)
+  })
+
   test('a row says how much of the video is left, or that it was watched', async () => {
     const videos = published(['2h ago', '3h ago', '4h ago']).map((v, i) => ({ ...v, duration: '1:00:00', progress: [100, 75, 0][i] }))
     const p = await subscriptions(videos)

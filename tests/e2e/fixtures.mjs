@@ -112,9 +112,15 @@ const sortChip = (text, token) => ({ chipViewModel: { text, selected: text === '
 
 export function channelPage(videos = sampleVideos(), { token, chips = true } = {}) {
   const [title, externalId] = CHANNELS[0]
+  const channelIds = [externalId]
   return page({
     initialData: {
       metadata: { channelMetadataRenderer: { title, externalId, description: 'Slow, careful woodworking.' } },
+      header: { subscribeButtonRenderer: {
+        subscribed: true,
+        onSubscribeEndpoints: [{ subscribeEndpoint: { channelIds, params: 'sub' } }],
+        onUnsubscribeEndpoints: [{ unsubscribeEndpoint: { channelIds, params: 'unsub' } }],
+      } },
       contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { selected: true, content: { richGridRenderer: {
         contents: feedItems(videos, token),
         ...(chips ? { header: { chipBarViewModel: { chips: [sortChip('Latest', 'latest'), sortChip('Popular', 'popular'), sortChip('Oldest', 'oldest')] } } } : {}),

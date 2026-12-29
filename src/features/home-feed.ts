@@ -326,6 +326,9 @@ async function handleSubscribeClick(btn: HTMLButtonElement, ch: Channel) {
   btn.disabled = false
   if (ok) {
     ch.subscribed = want
+    if (!want && ch.subParams) {
+      showToast(`Unsubscribed from ${ch.name}`, () => { if (!ch.subscribed && !btn.disabled) handleSubscribeClick(btn, ch) })
+    }
   } else {
     setSubUi(btn, !want, ch.name)
     showToast(`Couldn’t ${want ? 'subscribe to' : 'unsubscribe from'} ${ch.name}`)
