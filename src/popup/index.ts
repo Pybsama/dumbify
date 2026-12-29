@@ -106,6 +106,12 @@ async function main() {
   const themeName = h('span', { class: 'pop-label-value' })
   store.subscribe((s) => { themeName.textContent = activeTheme(s).name })
   const body = h('div', { class: 'pop-body' },
+    h('div', { class: 'pop-row' }, label('list', 'View'), segmented(store, {
+      label: 'View',
+      options: [{ value: 'minimal', label: 'Minimal' }, { value: 'calm', label: 'Calm' }],
+      get: (s) => s.level,
+      set: (v) => ({ level: v }),
+    })),
     h('div', { class: 'pop-row' }, label('palette', 'Mode'), segmented(store, {
       label: 'Mode',
       options: [

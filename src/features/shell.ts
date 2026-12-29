@@ -126,7 +126,7 @@ function onKeyDown(e: KeyboardEvent) {
 
 function navLink(item: NavItem): HTMLAnchorElement {
   const label = ROUTE_NAMES[item.route]
-  const link = h('a', { class: 'df-nav-link', title: label }, icon(ROUTE_ICONS[item.route]), h('span', { class: 'df-nav-label', text: label }))
+  const link = h('a', { class: 'df-nav-link', title: label, 'data-to': item.route }, icon(ROUTE_ICONS[item.route]), h('span', { class: 'df-nav-label', text: label }))
   linkTo(link, item.path)
   linkEls.push({ route: item.route, el: link })
   return link

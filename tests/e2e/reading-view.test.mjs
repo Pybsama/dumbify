@@ -36,6 +36,33 @@ describe('reading view', { skip }, () => {
   const rootAttr = (p, name) => p.evaluate((n) => document.getElementById('dumbify-root').getAttribute(`data-${n}`), name)
   const rootVar = (p, name) => p.evaluate((n) => getComputedStyle(document.getElementById('dumbify-root')).getPropertyValue(n).trim(), name)
 
+  test('Minimal: Home is a search box, the sidebar is short, and Calm brings it all back', async () => {
+    await h.setSettings({ ...V2, level: 'minimal' })
+    const p = await h.youtube('/', { waitFor: '#dumbify-root[data-level="minimal"]' })
+    const rows = p.locator('.df-item-row')
+    await h.until(async () => (await rows.count()) === 0, { what: 'no feed' })
+    const box = await p.locator('.df-search-input').boundingBox()
+    assert.ok(box.y > 200 && box.width > 400, JSON.stringify(box))
+    await h.until(() => p.evaluate(() => document.activeElement.matches('.df-search-input')), { what: 'focus in the box' })
+    assert.deepEqual(await p.locator('.df-sidebar a.df-nav-link').filter({ visible: true }).allInnerTexts(), ['Home', 'Subscriptions', 'Watch later'])
+    await h.setSettings({ ...V2, level: 'calm' })
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+    assert.equal(await rows.count(), 18)
+    await h.setSettings({ ...V2, level: 'minimal' })
+    await h.until(async () => (await rows.count()) === 0, { what: 'the feed gone again' })
+    await p.fill('.df-search-input', 'joinery')
+    await p.keyboard.press('Enter')
+    await p.waitForURL('**/results?search_query=joinery')
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+  })
+
+  test('Minimal leaves Shorts out of lists', async () => {
+    await h.setSettings({ ...V2, level: 'minimal' })
+    const p = await h.youtube('/feed/history')
+    await h.until(async () => (await p.locator('.df-date-group').count()) === 3 && !(await p.locator('.df-shorts-bundle').count()), { what: 'history without Shorts' })
+    assert.equal(await p.locator('.df-group-count').first().textContent(), '3')
+  })
+
   test('the home feed renders as a numbered list by default', async () => {
     const p = await h.youtube('/')
     await p.waitForSelector('.df-item-row:not(.df-skeleton)')
@@ -1720,6 +1747,19 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     await saveButton(p).click()
     await p.locator('.df-save-picker', { hasText: /Woodwork|Couldn/ }).waitFor({ timeout: 5000 })
     assert.equal(await p.locator('.df-save-row', { hasText: 'Woodwork' }).count(), 0)
+  })
+
+  test('Minimal leaves out comments and the like button, even in Split', async () => {
+    await h.setSettings({ ...V2, level: 'minimal', watchLayout: 'split', autoComments: true })
+    let asked = 0
+    const p = await watch({}, { api: (endpoint) => { if (endpoint === 'next') asked++ } })
+    await saveButton(p).waitFor()
+    await h.until(() => p.evaluate(() => document.getElementById('dumbify-root').dataset.level === 'minimal'), { what: 'the settings' })
+    assert.equal(await p.locator('.df-like-btn, .df-comments-btn, .df-comments').filter({ visible: true }).count(), 0)
+    await h.setSettings({ ...V2, level: 'calm', watchLayout: 'split' })
+    await p.locator('.df-comments').waitFor()
+    assert.ok(await p.locator('.df-like-btn').isVisible())
+    assert.ok(asked <= 1, 'comments are only asked for once they show')
   })
 
   test('ticking or making a playlist keeps the keyboard in the Save menu', async () => {

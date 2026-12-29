@@ -789,6 +789,32 @@ video.df-wall {
   }
 }
 
+/* ---- The Minimal view ---- */
+
+#dumbify-root[data-level="minimal"] :is(.df-comments, .df-comments-btn, .df-like-btn),
+#dumbify-root[data-level="minimal"] .df-nav-link:is([data-to="history"], [data-to="liked"], [data-to="playlists"]) {
+  display: none;
+}
+
+/* Home is the search box: the top bar's own, so its shortcut and history come with it. */
+#dumbify-root[data-level="minimal"][data-route="home"] .df-search {
+  position: absolute;
+  top: 34vh;
+  left: 50%;
+  width: min(560px, calc(100% - 40px));
+  transform: translateX(-50%);
+}
+
+#dumbify-root[data-level="minimal"][data-route="home"] .df-search-input {
+  height: 48px;
+  border-radius: var(--df-radius-lg);
+  background: var(--df-surface);
+}
+
+#dumbify-root[data-level="minimal"][data-route="home"] .df-popover-anchor {
+  margin-left: auto;
+}
+
 /* ---- Menus and small controls ---- */
 
 .df-popover-anchor {

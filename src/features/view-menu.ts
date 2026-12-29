@@ -71,6 +71,12 @@ function row(labelIcon: IconName, label: string, control: HTMLElement): HTMLElem
 function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
   const menu = h('div', { class: 'df-menu', role: 'dialog', 'aria-label': 'View options' })
 
+  const level = segmented<DumbifySettings['level']>('View', [
+    { value: 'minimal', label: 'Minimal' },
+    { value: 'calm', label: 'Calm' },
+  ], (v) => save({ level: v }))
+  menu.appendChild(row('sparkles', 'View', level.el))
+
   // Font: the three bundled faces, as Notion's "Ag" tiles.
   menu.appendChild(h('div', { class: 'df-menu-label', text: 'Font' }))
   const tiles = h('div', { class: 'df-font-tiles', role: 'radiogroup', 'aria-label': 'Font' })
@@ -166,6 +172,7 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
     if (pending === s.fontSize) pending = null
     if (pending === null) paintSize(s.fontSize)
     for (const b of tileButtons) b.setAttribute('aria-checked', String(b.dataset.font === s.font))
+    level.paint(s.level)
     feed.paint(s.layout)
     watch.paint(s.watchLayout)
     setSwitch(width, s.pageWidth === 'full')

@@ -270,10 +270,12 @@ export function computeAppearance(s: DumbifySettings, systemDark = false, opts: 
     scheme,
     // Light or dark as the text actually sits: a dark tint under a light theme is dark.
     tone: dark ? 'dark' : 'light',
+    level: s.level,
     layout: s.layout,
     width: s.pageWidth,
     sidebar: s.sidebar,
-    watch: s.watchLayout,
+    // Split is for comments, which Minimal leaves out.
+    watch: s.level === 'minimal' && s.watchLayout === 'split' ? 'classic' : s.watchLayout,
     numbers: s.showNumbers ? 'on' : 'off',
     fit: s.wallpaperFit,
     wallpaper,

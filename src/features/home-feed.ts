@@ -1,5 +1,5 @@
 import type { Feature, NavigationState, Video, Channel, Route } from '../types'
-import { content, renderNotFound, renderNoView, sheet, onAppearance, emptyState, failedState, showToast } from '../core/UIEngine'
+import { content, renderNotFound, renderNoView, root, sheet, topbar, onAppearance, emptyState, failedState, showToast } from '../core/UIEngine'
 import { accountId, extractPageError, extractPageVideosWithContinuation, fetchFreshData, fetchBrowseContinuation, fetchSearchContinuation, fetchSearchResults, fetchChannelPage, fetchChannelPlaylists, fetchUserPlaylists, fetchPlaylistPage, setChannelSubscription } from '../core/DataExtractor'
 import type { FeedPage, SearchItem, PlaylistItem } from '../core/DataExtractor'
 import { dropPrefetched } from '../core/page-weight'
@@ -431,6 +431,8 @@ const CHOSEN = '.df-chip[aria-pressed="true"], .df-tab[aria-selected="true"]'
 
 let stopFeed: (() => void) | null = null
 
+const isMinimal = () => root.dataset.level === 'minimal'
+
 export const homeFeedFeature: Feature = {
   mount(nav: NavigationState) {
     content.replaceChildren()
@@ -446,6 +448,23 @@ export const homeFeedFeature: Feature = {
       renderNoView()
       return
     }
+
+    const minimal = isMinimal()
+    // The settings can arrive, or change, after the page was drawn.
+    const redrawn = () => {
+      if (isMinimal() === minimal) return false
+      homeFeedFeature.unmount()
+      homeFeedFeature.mount(nav)
+      return true
+    }
+    if (minimal && nav.route === 'home') {
+      // The box is the top bar's own, which the stylesheet moves to the middle.
+      content.append(h('h1', { class: 'df-sr-only', text: 'Search YouTube' }))
+      if (document.activeElement === document.body || document.activeElement === sheet) topbar.querySelector('input')!.focus()
+      stopFeed = onAppearance(redrawn)
+      return
+    }
+    const noShorts = minimal && ['subscriptions', 'history', 'search'].includes(nav.route)
 
     renderPageHead(nav)
     const toolbar = nav.route === 'subscriptions' ? renderFilterBar((filter) => {
@@ -621,6 +640,8 @@ export const homeFeedFeature: Feature = {
 
     function appendVideos(newVids: Video[]) {
       if (list.firstElementChild?.classList.contains('df-empty')) list.replaceChildren()
+      if (noShorts) newVids = newVids.filter((v) => !v.short)
+      if (!newVids.length) return
       if (nav.route === 'subscriptions') {
         const hadDates = hasDates
         for (const v of newVids) {
@@ -662,7 +683,7 @@ export const homeFeedFeature: Feature = {
         }
       }
       channels.forEach((c) => list.appendChild(listItem(renderChannelCard(c))))
-      videos.forEach((v) => list.appendChild(renderVideo(v)))
+      for (const v of videos) if (!noShorts || !v.short) list.appendChild(renderVideo(v))
       return channels.length + videos.length
     }
 
@@ -888,7 +909,7 @@ export const homeFeedFeature: Feature = {
     sc.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('pagehide', onLeave)
     // A layout switch (list to cards, say) changes how tall the page is.
-    const offAppearance = onAppearance(fillWindow)
+    const offAppearance = onAppearance(() => { if (!redrawn()) fillWindow() })
     stopFeed = () => {
       cancelled = true
       sc.removeEventListener('scroll', onScroll)

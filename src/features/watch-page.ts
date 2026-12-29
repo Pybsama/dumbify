@@ -1,5 +1,5 @@
 import type { Feature, NavigationState, Video } from '../types'
-import { content, renderNotFound, currentSettings, onAppearance, sheet, showToast, emptyState } from '../core/UIEngine'
+import { content, renderNotFound, onAppearance, root, sheet, showToast, emptyState } from '../core/UIEngine'
 
 import {
   extractPageError,
@@ -987,7 +987,7 @@ async function loadPlaylistSidebar(playlistId: string, currentVideoId: string) {
 
 // Split puts the playlist and comments beside the video - only where there is room.
 function sideBySide(): boolean {
-  return currentSettings().watchLayout === 'split' && window.matchMedia('(min-width: 1100px)').matches
+  return root.dataset.watch === 'split' && window.matchMedia('(min-width: 1100px)').matches
 }
 
 function formatPublished(published: string): string {
@@ -1075,7 +1075,7 @@ function buildWatchPage(nav: NavigationState) {
 
   const actions = h('div', { class: 'df-watch-actions' })
 
-  const likeBtn = h('button', { class: 'df-btn df-watch-action', type: 'button' })
+  const likeBtn = h('button', { class: 'df-btn df-watch-action df-like-btn', type: 'button' })
   likeBtn.onclick = () => clickNativeLike(likeBtn)
   actions.appendChild(likeBtn)
   paintInitialLikeState(likeBtn)
@@ -1121,13 +1121,13 @@ function buildWatchPage(nav: NavigationState) {
   // the page opens in it or is switched to it - not on every later change, which would
   // reopen comments the reader had just closed.
   let prevLayout: string | null = null
-  const offAppearance = onAppearance((s) => {
+  const offAppearance = onAppearance((s, { attrs }) => {
     const first = prevLayout === null
-    const becameSplit = s.watchLayout === 'split' && prevLayout !== 'split'
-    prevLayout = s.watchLayout
+    const becameSplit = attrs.watch === 'split' && prevLayout !== 'split'
+    prevLayout = attrs.watch
     if (first) {
       if (s.autoDescription) description.open = true
-      if (s.autoComments && !commentsOpen) toggleComments()
+      if (s.autoComments && s.level === 'calm' && !commentsOpen) toggleComments()
     }
     if (becameSplit && !commentsOpen && sideBySide()) toggleComments()
   })

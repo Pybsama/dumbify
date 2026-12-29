@@ -59,6 +59,7 @@ Curated rather than endless: every choice is one that looks right.
 - 🌗 **19 themes.** 8 light and 11 dark, from Paper and Sepia to Nord, Rosé Pine, Dracula and Gruvbox. Pick one for each mode and let **Auto** follow your system. Every theme is tested for WCAG contrast.
 - 🖍️ **Accents:** the theme's own, nine presets, any custom colour, or one taken from your wallpaper.
 - 🔤 **Type:** bundled Sans, Serif and Mono faces plus nine system styles; text size 12–32px and line spacing.
+- 🍃 **Two views:** **Calm**, or **Minimal** for just a search box, your subscriptions and the video: no recommendations, comments, Shorts or like button.
 - 🧱 **Layouts:** **List**, **Cards** or a dense **Table**; page width, sidebar style, corners and density; choose which details each video shows.
 - 📺 **Watch layouts:** **Classic**, **Theater** or **Split** (comments and playlist beside the video).
 - 🖼️ **Wallpapers:** your own image, **animated GIF**, WebP/APNG or short **MP4/WebM loop**, or a built-in gradient, pattern or slowly moving **Live** wallpaper. Behind the window or as a page cover, under **solid**, **frosted glass** or **clear** panels, with text that stays readable on whatever it sits on.

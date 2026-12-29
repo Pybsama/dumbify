@@ -13,6 +13,8 @@ import { isHex, normalizeHex } from './color.ts'
 export const SETTINGS_VERSION = 2
 
 export type ThemeMode = 'light' | 'dark' | 'auto'
+/** How much shows. Minimal is a search box, your subscriptions and the video. */
+export type Level = 'minimal' | 'calm'
 export type FeedLayout = 'list' | 'cards' | 'table'
 export type Density = 'compact' | 'comfortable' | 'spacious'
 export type Corners = 'square' | 'soft' | 'round'
@@ -26,6 +28,7 @@ export type LineSpacing = 'tight' | 'normal' | 'relaxed'
 export type WallpaperKind = 'none' | 'image' | 'animated' | 'video' | 'gradient' | 'pattern' | 'live'
 
 export const THEME_MODES: readonly ThemeMode[] = ['light', 'dark', 'auto']
+export const LEVELS: readonly Level[] = ['minimal', 'calm']
 export const FEED_LAYOUTS: readonly FeedLayout[] = ['list', 'cards', 'table']
 export const DENSITIES: readonly Density[] = ['compact', 'comfortable', 'spacious']
 export const CORNERS: readonly Corners[] = ['square', 'soft', 'round']
@@ -96,6 +99,7 @@ export interface DumbifySettings {
   surfaceBlur: number
 
   // Layout
+  level: Level
   layout: FeedLayout
   pageWidth: PageWidth
   sidebar: SidebarMode
@@ -149,6 +153,7 @@ export const DEFAULT_SETTINGS: DumbifySettings = {
   surfaceTint: '',
   surfaceBlur: 18,
 
+  level: 'calm',
   layout: 'list',
   pageWidth: 'standard',
   sidebar: 'expanded',
@@ -327,6 +332,7 @@ export function normalizeSettings(input: unknown): DumbifySettings {
     surfaceTint: optionalColor(raw.surfaceTint),
     surfaceBlur: num(raw.surfaceBlur, 0, 40, d.surfaceBlur),
 
+    level: pick(raw.level, LEVELS, d.level),
     layout: pick(raw.layout, FEED_LAYOUTS, d.layout),
     pageWidth: pick(raw.pageWidth, PAGE_WIDTHS, d.pageWidth),
     sidebar: pick(raw.sidebar, SIDEBAR_MODES, d.sidebar),

@@ -172,6 +172,9 @@ test('an upload reference keeps only safe, bounded fields', () => {
 })
 
 test('applySettingsPatch merges and re-validates', () => {
+  // The December test build had two more levels, and may have stored one.
+  assert.equal(normalizeSettings({ version: 2, level: 'full' }).level, 'calm')
+  assert.equal(normalizeSettings({ version: 2, level: 'minimal' }).level, 'minimal')
   const next = applySettingsPatch(DEFAULT_SETTINGS, { layout: 'cards', fontSize: 400 })
   assert.equal(next.layout, 'cards')
   assert.equal(next.fontSize, 32)

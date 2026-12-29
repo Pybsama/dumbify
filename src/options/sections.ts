@@ -256,6 +256,12 @@ function layoutArt(kind: 'list' | 'cards' | 'table'): HTMLElement {
 
 export function layoutSection(store: SettingsStore): HTMLElement {
   return section('layout', 'layout', 'Layout', 'How feeds are laid out and what they show.',
+    row('View', 'Minimal is a search box, your subscriptions and the video. It leaves out recommendations, comments, Shorts and the like button.', segmented(store, {
+      label: 'View',
+      options: [{ value: 'minimal', label: 'Minimal' }, { value: 'calm', label: 'Calm' }],
+      get: (s) => s.level,
+      set: (v) => ({ level: v }),
+    })),
     groupTitle('Feed style'),
     cardGroup(store, {
       label: 'Feed style',
@@ -331,9 +337,10 @@ export function watchSection(store: SettingsStore): HTMLElement {
     row('Open the description', 'Show the full description without a click.', toggle(store, {
       label: 'Open the description automatically', get: (s) => s.autoDescription, set: (v) => ({ autoDescription: v }),
     })),
-    row('Open comments', 'Load comments with the video. Split always shows them.', toggle(store, {
+    showWhen(row('Open comments', 'Load comments with the video. Split always shows them.', toggle(store, {
       label: 'Open comments automatically', get: (s) => s.autoComments, set: (v) => ({ autoComments: v }),
-    })),
+    })), store, (s) => s.level === 'calm'),
+    showWhen(row('Comments', 'The Minimal view leaves them out, so Split looks like Classic.', h('span')), store, (s) => s.level === 'minimal'),
   )
 }
 

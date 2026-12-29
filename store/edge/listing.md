@@ -56,7 +56,7 @@ Store privacy tab.
 
 ## 5. Store listing (English)
 
-**Description** (paste as-is; 1,744 characters, the minimum is 250):
+**Description** (paste as-is; 1,814 characters, the minimum is 250):
 
 ```
 Dumbify turns YouTube into a calm, text-first reading list. No thumbnails, no autoplay, no end-screen suggestions: just titles, channels, views and dates you can scan and pick from.
@@ -70,6 +70,7 @@ Title, description and comments. Nothing plays next on its own, except the next 
 
 MAKE IT YOURS
 • Six ready-made looks to start from: Paper, Library, Aurora, Terminal, Sunset and Notebook
+• A Minimal view: just a search box, your subscriptions and the video
 • 19 themes, 8 light and 11 dark, each tested for contrast, with Auto to follow your system
 • Feeds as a List, Cards or a dense Table, with your choice of page width, sidebar, corners and density
 • 12 fonts: Sans, Serif, Mono and nine system styles, with text size from 12 to 32px and line spacing
