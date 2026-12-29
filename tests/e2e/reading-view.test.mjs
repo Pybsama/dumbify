@@ -326,7 +326,7 @@ describe('reading view', { skip }, () => {
     return { p, rows }
   }
 
-  for (const filter of ['All', 'By creator']) {
+  for (const filter of ['All', 'Group by creator']) {
     test(`loading another subscriptions page keeps the focused link and updates groups (${filter})`, async () => {
       const { p, rows } = await pagedSubscriptions()
       if (filter !== 'All') await p.getByRole('button', { name: filter, exact: true }).click()
@@ -348,16 +348,26 @@ describe('reading view', { skip }, () => {
         assert.deepEqual(counts, ['30', '31'])
         assert.deepEqual(await p.locator('.df-toolbar option').allTextContents(), ['Go to creator…', ...names])
       }
-      await p.getByRole('button', { name: 'Yesterday', exact: true }).click()
-      assert.equal(await rows.count(), 30)
+      // The range keeps the grouping, and includes today.
+      await p.getByRole('button', { name: 'Since yesterday', exact: true }).click()
+      assert.equal(await rows.count(), 60)
+      assert.equal(await p.locator('.df-date-group-header').first().locator('span').first().textContent(), filter === 'All' ? 'Today' : 'City Lines')
     })
   }
 
-  test('a later subscriptions page fills an initially empty date filter', async () => {
+  test('subscriptions: each date filter includes the shorter ones', async () => {
+    const p = await subscriptions(published(['2h ago', '1d ago', '5d ago', '3w ago', '2mo ago']))
+    for (const [name, rows] of [['Today', 1], ['Since yesterday', 2], ['This week', 3], ['This month', 4], ['All', 5]]) {
+      await p.getByRole('button', { name, exact: true }).click()
+      assert.equal(await p.locator('.df-item-row').count(), rows, name)
+    }
+  })
+
+  test('a date filter loads on until the feed is older than its range', async () => {
     const { p, rows } = await pagedSubscriptions()
-    await p.getByRole('button', { name: 'Yesterday', exact: true }).click()
-    await h.until(async () => (await rows.count()) === 30, { what: 'the next day of subscriptions' })
-    assert.equal(await p.locator('#df-feed .df-empty').count(), 0)
+    await p.getByRole('button', { name: 'Today', exact: true }).click()
+    await p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await h.until(async () => (await p.locator('.df-item-row').count()) === 30, { what: 'the rest of today' })
     await p.getByRole('button', { name: 'All', exact: true }).click()
     assert.equal(await rows.count(), 61)
   })

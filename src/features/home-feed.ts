@@ -104,7 +104,8 @@ const EMPTY_COPY: Partial<Record<Route, [IconName, string, string]>> = {
   channel: ['film', 'No videos', 'This channel hasn’t posted anything here.'],
 }
 
-const SUBSCRIPTION_FILTERS = ['All', 'Today', 'Yesterday', 'Past week', 'Past month', 'By creator']
+// Each filter and the oldest it goes, in days.
+const DATE_FILTERS: Record<string, number> = { All: Infinity, Today: 0, 'Since yesterday': 1, 'This week': 7, 'This month': 30 }
 
 function renderPageHead(nav: NavigationState) {
   const info = pageInfo(nav)
@@ -118,20 +119,22 @@ function renderPageHead(nav: NavigationState) {
   ))
 }
 
-function renderFilterBar(onOption: (option: string) => void) {
-  const dates = h('div', { class: 'df-toolbar-dates' })
-  const bar = h('div', { class: 'df-toolbar', role: 'toolbar', 'aria-label': 'Filter' }, dates)
-  SUBSCRIPTION_FILTERS.forEach((o, i) => {
-    const chip = h('button', { type: 'button', class: i === 0 ? 'df-chip df-active' : 'df-chip', text: o, 'aria-pressed': String(i === 0) })
-    chip.addEventListener('click', () => {
-      bar.querySelectorAll('.df-chip').forEach((el) => {
-        el.classList.toggle('df-active', el === chip)
-        el.setAttribute('aria-pressed', String(el === chip))
-      })
-      onOption(o)
-    })
-    ;(o === 'By creator' ? bar : dates).appendChild(chip)
+function renderFilterBar(onFilter: (filter: string) => void, onByCreator: (on: boolean) => void) {
+  const chip = (text: string, on = false) => h('button', { type: 'button', class: 'df-chip', text, 'aria-pressed': String(on) })
+  const dates = h('div', { class: 'df-toolbar-dates' }, ...Object.keys(DATE_FILTERS).map((o) => chip(o, o === 'All')))
+  dates.addEventListener('click', (e) => {
+    const picked = (e.target as Element).closest('.df-chip')
+    if (!picked) return
+    for (const el of dates.children) el.setAttribute('aria-pressed', String(el === picked))
+    onFilter(picked.textContent!)
   })
+  const byCreator = chip('Group by creator')
+  byCreator.addEventListener('click', () => {
+    const on = byCreator.getAttribute('aria-pressed') !== 'true'
+    byCreator.setAttribute('aria-pressed', String(on))
+    onByCreator(on)
+  })
+  const bar = h('div', { class: 'df-toolbar', role: 'toolbar', 'aria-label': 'Filter' }, dates, byCreator)
   content.appendChild(bar)
   return { bar, dates }
 }
@@ -403,11 +406,13 @@ export const homeFeedFeature: Feature = {
     }
 
     renderPageHead(nav)
-    const toolbar = nav.route === 'subscriptions' ? renderFilterBar((option) => {
-      if (option === subscriptionsFilter) return
-      subscriptionsFilter = option
-      if (allSubscriptions.length) regroupSubscriptions()
-      fillWindow()
+    const toolbar = nav.route === 'subscriptions' ? renderFilterBar((filter) => {
+      if (filter === subscriptionsFilter) return
+      subscriptionsFilter = filter
+      regroupSubscriptions()
+    }, (on) => {
+      byCreator = on
+      regroupSubscriptions()
     }) : null
 
     const showsVideos = nav.route !== 'playlists'
@@ -434,7 +439,8 @@ export const homeFeedFeature: Feature = {
     let historyGroup: HTMLElement | null = null
     let historyCount: HTMLElement | null = null
     let historyGroupSize = 0
-    let subscriptionsFilter: string = 'All'
+    let subscriptionsFilter = 'All'
+    let byCreator = false
     const allSubscriptions: Video[] = []
     const subscriptionGroups = new Map<string, ReturnType<typeof dateGroup> & { size: number; age: number }>()
     let lastDays = 0
@@ -454,12 +460,7 @@ export const homeFeedFeature: Feature = {
     }
 
     // Newest first: once the feed is older than the chosen range, no later page adds to it.
-    const pastRange = () => {
-      if (emptyPages >= 2) return true
-      const range = SUBSCRIPTION_FILTERS.indexOf(subscriptionsFilter)
-      if (range < 1 || range > 4) return false
-      return lastDays > [0, 1, 7, 30][range - 1]
-    }
+    const pastRange = () => emptyPages >= 2 || lastDays > DATE_FILTERS[subscriptionsFilter]
 
     // Scrolling is what asks for more, so a first page too short to scroll never asked:
     // on a tall window, or in the card layout, the feed simply stopped. Keep loading
@@ -471,11 +472,11 @@ export const homeFeedFeature: Feature = {
       list.querySelectorAll('.df-skeleton').forEach((el) => el.remove())
     }
 
-    // A subscription list of any size makes "By creator" a wall of headings to scroll
+    // A subscription list of any size makes "Group by creator" a wall of headings to scroll
     // through. The picker is the browser's own select - type-ahead and long-list
     // handling for free - and picking a creator goes straight to their channel.
     function updateCreatorSelect(videos: Video[]) {
-      if (subscriptionsFilter !== 'By creator') {
+      if (!byCreator) {
         creatorOptions.clear()
         creatorSelect?.remove()
         creatorSelect = null
@@ -512,23 +513,23 @@ export const homeFeedFeature: Feature = {
     }
 
     function regroupSubscriptions() {
+      if (!allSubscriptions.length) return
       emptyPages = 0
       subscriptionGroups.clear()
       list.replaceChildren()
       appendSubscriptions(allSubscriptions)
+      fillWindow()
     }
 
     // A continuation can extend several groups. Leave their rows in place so that
     // paging doesn't take focus away from a link. Only a filter change starts over.
     function appendSubscriptions(videos: Video[]) {
       updateCreatorSelect(videos)
-      const byCreator = subscriptionsFilter === 'By creator'
-      const page = groupBy(videos, (v) => byCreator ? v.channel || 'Unknown' : hasDates ? dateBucket(v.published) : '')
+      const oldest = hasDates ? DATE_FILTERS[subscriptionsFilter] : Infinity
+      const shown = videos.filter((v) => (daysAgo(v.published) ?? Infinity) <= oldest)
+      emptyPages = shown.length ? 0 : emptyPages + 1
+      const page = groupBy(shown, (v) => byCreator ? v.channel || 'Unknown' : hasDates ? dateBucket(v.published) : '')
       const before = subscriptionGroups.size
-      if (!byCreator && hasDates && subscriptionsFilter !== 'All') {
-        for (const label of page.keys()) if (label !== subscriptionsFilter) page.delete(label)
-      }
-      emptyPages = page.size ? 0 : emptyPages + 1
       for (const [label, items] of page) {
         let bucket = subscriptionGroups.get(label)
         if (!bucket) {
@@ -541,7 +542,8 @@ export const homeFeedFeature: Feature = {
         bucket.count.textContent = String(bucket.size)
       }
       if (!subscriptionGroups.size) {
-        list.appendChild(emptyState('clock', `Nothing from ${subscriptionsFilter.toLowerCase()}`, 'Try a wider range.'))
+        const when = subscriptionsFilter.toLowerCase()
+        list.appendChild(emptyState('clock', `Nothing ${when.startsWith('since') ? '' : 'from '}${when}`, 'Try a wider range.'))
       } else if (subscriptionGroups.size !== before) {
         // Creators can arrive out of order, and a live video's Unknown group belongs last.
         const ordered = [...subscriptionGroups].sort(([a, x], [b, y]) =>

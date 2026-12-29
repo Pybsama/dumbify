@@ -1119,11 +1119,16 @@ video.df-wall {
   color: var(--df-text);
 }
 
-.df-chip.df-active {
+.df-chip[aria-pressed="true"] {
   border-color: transparent;
   background: var(--df-accent-soft);
   color: var(--df-accent-text);
   font-weight: 500;
+}
+
+/* It groups rather than filters, so it stands apart. */
+.df-toolbar > .df-chip {
+  margin-left: auto;
 }
 
 .df-select {
