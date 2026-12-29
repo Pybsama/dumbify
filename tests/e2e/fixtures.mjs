@@ -140,22 +140,44 @@ export function historyPage(videos = sampleVideos(12)) {
   })
 }
 
-export function watchPage(v = sampleVideos()[0]) {
+// The watch page's own playlist panel, cut down from live pages (a mix and a 446-video
+// playlist opened at 151, signed out, December 2026).
+export function playlistPanel({ videos, title = 'Joinery', before = 0, current = 0, total = videos.length, endless = false, token }) {
+  return {
+    title,
+    contents: videos.map((v, i) => ({ playlistPanelVideoRenderer: {
+      title: { accessibility: { accessibilityData: { label: v.title } }, simpleText: v.title },
+      lengthText: { simpleText: v.duration },
+      indexText: { simpleText: i === current ? '▶' : String(before + i + 1) },
+      selected: i === current,
+      videoId: v.id,
+      shortBylineText: { runs: [{ text: v.channel, navigationEndpoint: { browseEndpoint: { browseId: v.channelId } } }] },
+    } })),
+    currentIndex: before + current,
+    localCurrentIndex: current,
+    isInfinite: endless,
+    // A mix has neither a total nor a continuation.
+    ...(endless ? {} : { totalVideos: total }),
+    ...(token ? { continuations: [{ nextContinuationData: { continuation: token } }] } : {}),
+  }
+}
+
+export function watchPage(v = sampleVideos()[0], { playability = { status: 'OK' }, panel, player = true, details = true } = {}) {
   const description = 'Six joints, no nails, no glue.\n\nIn this video we cut a kanawa tsugi by hand and look at why it holds.\n\nChapters\n0:00 Intro\n2:10 Marking out\n9:45 Cutting\n15:30 The reveal'
   return page({
     title: `${v.title} - YouTube`,
     playerResponse: {
-      playabilityStatus: { status: 'OK' },
-      videoDetails: {
+      playabilityStatus: playability,
+      videoDetails: !details ? undefined : {
         videoId: v.id, title: v.title, author: v.channel, channelId: v.channelId,
         viewCount: '1204331', lengthSeconds: '1122', shortDescription: description, isLive: false,
       },
       microformat: { playerMicroformatRenderer: { publishDate: '2026-09-21T08:00:00-07:00' } },
     },
-    initialData: { contents: { twoColumnWatchNextResults: { results: { results: { contents: [] } } } } },
+    initialData: { contents: { twoColumnWatchNextResults: { results: { results: { contents: [] } }, ...(panel ? { playlist: { playlist: panel } } : {}) } } },
     // A player shaped like YouTube's: #movie_player with a <video> inside it, painted so a
     // screenshot shows where it went.
-    body: `<div id="player"><div id="movie_player" class="html5-video-player" style="background: radial-gradient(circle at 30% 35%, #4a5160, #0d0e11 72%)"><video style="width:100%;height:100%"></video></div></div>`,
+    body: !player ? '' : `<div id="player"><div id="movie_player" class="html5-video-player" style="background: radial-gradient(circle at 30% 35%, #4a5160, #0d0e11 72%)"><video style="width:100%;height:100%"></video></div></div>`,
   })
 }
 

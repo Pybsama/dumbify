@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { feedContinuation, sampleVideos, subscriptionsPage } from './fixtures.mjs'
+import { feedContinuation, playlistPanel, sampleVideos, subscriptionsPage, watchPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -726,4 +726,56 @@ test('watch page: fullscreen is the video, not the page around it', { skip }, as
     await p.evaluate(() => document.exitFullscreen())
     await h.until(async () => (await full()) === null, { what: 'leaving fullscreen' })
   }
+})
+
+describe('watch page: player, playlist and Save menu', { skip }, () => {
+  let h
+  before(async () => { h = await launch({ viewport: { width: 1366, height: 657 } }) })
+  after(async () => { await h?.close() })
+  beforeEach(async () => {
+    for (const p of h.context.pages()) await p.close()
+    await h.setSettings(V2)
+  })
+
+  // Opens a watch page made by the fixture, with `api(endpoint, body)` answering InnerTube:
+  // an object is the reply, anything falsy a failed request.
+  async function watch(options = {}, { list = '', video = sampleVideos()[0], api = () => null } = {}) {
+    const p = await h.context.newPage()
+    await p.route('**/watch?**', (r) => r.fulfill({ contentType: 'text/html', body: watchPage(video, options) }))
+    await p.route('**/youtubei/**', (r) => {
+      const reply = api(new URL(r.request().url()).pathname.replace('/youtubei/v1/', ''), r.request().postDataJSON())
+      return reply ? r.fulfill({ json: reply }) : r.fulfill({ status: 500, body: '' })
+    })
+    await p.goto(`https://www.youtube.com/watch?v=${video.id}${list && `&list=${list}`}`)
+    await p.waitForSelector('.df-watch-layout, .df-404')
+    return p
+  }
+
+  test('a mix lists its videos, from the watch page itself', async () => {
+    const videos = sampleVideos(25)
+    const p = await watch({ panel: playlistPanel({ videos, title: 'Mix - Joinery', endless: true }) }, { list: 'RDvid00000000' })
+    await h.until(async () => (await p.locator('.df-playlist-item').count()) === 25, { what: 'the mix', timeout: 3000 })
+    assert.match(await p.locator('.df-playlist-header').textContent(), /^Mix - Joinery1 \/ 25$/)
+    assert.equal(await p.locator('.df-playlist-item-title').nth(3).textContent(), videos[3].title)
+  })
+
+  test('far into a long playlist the panel keeps your place, and loads on from there', async () => {
+    const videos = sampleVideos(200)
+    let up = false
+    const p = await watch({ panel: playlistPanel({ videos: videos.slice(130, 180), before: 130, current: 20, total: 446, token: 'panel-two' }) }, {
+      list: 'PLe2e', video: videos[150],
+      api: (endpoint, body) => up && endpoint === 'next' && body.continuation === 'panel-two' && {
+        continuationContents: { playlistPanelContinuation: playlistPanel({ videos: videos.slice(180), before: 180, current: -1 }) },
+      },
+    })
+    await p.locator('.df-playlist-item--current').waitFor({ timeout: 3000 })
+    assert.equal(await p.locator('.df-group-count').textContent(), '151 / 446')
+    assert.equal(await p.locator('.df-playlist-item-num').first().textContent(), '131')
+    const more = p.locator('.df-playlist-load-more')
+    up = true
+    await more.click()
+    await h.until(async () => (await p.locator('.df-playlist-item').count()) === 70, { what: 'the next videos' })
+    assert.equal(await p.locator('.df-playlist-item-num').last().textContent(), '200')
+    assert.equal(await more.count(), 0)
+  })
 })

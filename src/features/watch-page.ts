@@ -12,6 +12,8 @@ import {
   performCommentAction,
   extractLikeStatus,
   localComment,
+  extractPlaylistPanel,
+  fetchPlaylistPanelContinuation,
   fetchPlaylistPage,
   fetchBrowseContinuation,
   fetchSavePlaylists,
@@ -72,6 +74,10 @@ let playlistPanel: HTMLElement | null = null
 let playlistVideos: Video[] = []
 let playlistTitle = ''
 let playlistToken: string | null = null
+let playlistBefore = 0
+let playlistTotal: number | null = null
+// The page's own panel and the playlist page continue through different endpoints.
+let fetchMorePlaylist: typeof fetchPlaylistPanelContinuation = fetchPlaylistPanelContinuation
 let playlistCurrentId: string | null = null
 
 // Waits for a native YouTube element to appear, then hands off. Bounded on purpose:
@@ -997,6 +1003,8 @@ function resetPlaylist() {
   playlistVideos = []
   playlistTitle = ''
   playlistToken = null
+  playlistBefore = 0
+  playlistTotal = null
   playlistCurrentId = null
 }
 
@@ -1024,11 +1032,11 @@ function renderPlaylistPanel() {
   const position = playlistVideos.findIndex((v) => v.id === currentVideoId)
   const header = h('div', { class: 'df-playlist-header' }, icon('playlists'),
     h('span', { text: playlistTitle || 'Playlist' }))
-  if (position >= 0) header.append(h('span', { class: 'df-group-count', text: `${position + 1} / ${playlistVideos.length}${playlistToken ? '+' : ''}` }))
+  if (position >= 0) header.append(h('span', { class: 'df-group-count', text: `${playlistBefore + position + 1} / ${playlistTotal ?? `${playlistVideos.length}${playlistToken ? '+' : ''}`}` }))
   playlistPanel.appendChild(header)
 
   playlistVideos.forEach((v, i) => {
-    playlistPanel!.appendChild(renderPlaylistItem(v, i, v.id === currentVideoId))
+    playlistPanel!.appendChild(renderPlaylistItem(v, playlistBefore + i, v.id === currentVideoId))
   })
 
   if (playlistToken) {
@@ -1037,8 +1045,8 @@ function renderPlaylistPanel() {
       if (!playlistToken || loadMore.disabled) return
       loadMore.disabled = true
       loadMore.textContent = 'Loading…'
-      const result = await fetchBrowseContinuation(playlistToken)
-      if (!result.videos.length) {
+      const result = await fetchMorePlaylist(playlistToken)
+      if (!result?.videos.length) {
         // Nothing more to page through - say so rather than sitting on "Loading…".
         playlistToken = null
         loadMore.remove()
@@ -1061,11 +1069,15 @@ function renderPlaylistPanel() {
 
 async function loadPlaylistSidebar(playlistId: string, currentVideoId: string) {
   playlistCurrentId = currentVideoId
-  const result = await fetchPlaylistPage(playlistId)
+  const own = extractPlaylistPanel()
+  fetchMorePlaylist = own ? fetchPlaylistPanelContinuation : fetchBrowseContinuation
+  const result = own ?? await fetchPlaylistPage(playlistId)
   if (!playlistPanel?.isConnected) return
   playlistVideos = result.videos
   playlistTitle = result.title
   playlistToken = result.token
+  playlistBefore = own?.before ?? 0
+  playlistTotal = own?.total ?? null
   renderPlaylistPanel()
 }
 
@@ -1187,10 +1199,10 @@ function buildWatchPage(nav: NavigationState) {
     playlistPanel = panel
     side.appendChild(panel)
     renderPlaylistPanel()
-    loadPlaylistSidebar(nav.playlistId!, video.id)
   }
 
   content.appendChild(layout)
+  if (hasPlaylist) loadPlaylistSidebar(nav.playlistId!, video.id)
 
   // The page is built before the settings have been read, so the "open automatically"
   // choices wait for them rather than reading the defaults. Split fills its column when

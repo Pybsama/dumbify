@@ -147,7 +147,7 @@ export function vidFromRenderer(r: any): Video | null {
   )?.thumbnailOverlayTimeStatusRenderer?.text?.simpleText
   return {
     id: r.videoId,
-    title: r.title?.runs?.[0]?.text ?? '',
+    title: extractText(r.title),
     channel: r.ownerText?.runs?.[0]?.text ?? r.shortBylineText?.runs?.[0]?.text ?? '',
     channelId: r.ownerText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId
       ?? r.shortBylineText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId ?? '',
@@ -988,6 +988,38 @@ export async function fetchPlaylistPage(playlistId: string): Promise<PlaylistPag
   const title =
     extractText(d?.header?.playlistHeaderRenderer?.title) || (d?.metadata?.playlistMetadataRenderer?.title ?? '')
   return { title, videos: extractFromData(d), token: extractContinuationToken(d) }
+}
+
+export interface PlaylistPanel extends PlaylistPageResult {
+  /** How many videos come before the first one here: a long list starts around the current one. */
+  before: number
+  /** Unknown for a mix, which has no end. */
+  total: number | null
+}
+
+function panelVideos(panel: any): { videos: Video[]; token: string | null } {
+  return {
+    videos: (panel?.contents ?? []).flatMap((c: any) => vidFromRenderer(c?.playlistPanelVideoRenderer) ?? []),
+    token: panel?.continuations?.[0]?.nextContinuationData?.continuation ?? null,
+  }
+}
+
+// The watch page carries its own playlist panel, centred on the current video. Mixes are
+// only listed here: they have no /playlist page. Checked against live YouTube, Dec 2026.
+export function extractPlaylistPanel(): PlaylistPanel | null {
+  const p = extractFromScripts('ytInitialData')?.contents?.twoColumnWatchNextResults?.playlist?.playlist
+  const { videos, token } = panelVideos(p)
+  if (!videos.length) return null
+  return {
+    title: extractText(p.title), videos, token,
+    before: (p.currentIndex ?? 0) - (p.localCurrentIndex ?? 0),
+    total: p.totalVideos ?? null,
+  }
+}
+
+export async function fetchPlaylistPanelContinuation(token: string): Promise<{ videos: Video[]; token: string | null } | null> {
+  const data = await callInnerTube('next', { continuation: token })
+  return data && panelVideos(data.continuationContents?.playlistPanelContinuation)
 }
 
 // Search pages page through the `search` endpoint, not `browse`, and hand their items
