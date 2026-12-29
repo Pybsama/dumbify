@@ -9,34 +9,27 @@ import { UI_LOCALE } from '../ui/routes'
 import { icon, svg, type IconName } from '../ui/icons'
 import { setCrumbs } from './shell'
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const UNIT_DAYS: Record<string, number> = { s: 0, m: 0, h: 0, d: 1, w: 7, mo: 30, y: 365 }
 
-const UNIT_DAYS: Record<string, number> = { second: 0, minute: 0, hour: 0, day: 1, week: 7, month: 30, year: 365 }
-
-function parseRelativeDate(text: string): number {
-  const m = text.toLowerCase().match(/(\d+)\s*(second|minute|hour|day|week|month|year)/)
+// "5 days ago" or "5d ago" as days, or null for a date it can't read. The "ago" matters:
+// without it, the "3 S" of "vor 3 Stunden" would pass for seconds.
+function daysAgo(text: string): number | null {
+  const m = text.toLowerCase().match(/(\d+)\s*(mo|[smhdwy])[a-z]*\.?\s+ago\b/)
   if (m) return Number(m[1]) * UNIT_DAYS[m[2]]
-  if (/yesterday/i.test(text)) return 1
-  // Absolute date like "Jan 1, 2026"
-  const parsed = new Date(text).getTime()
-  return Number.isNaN(parsed) ? 0 : Math.max(0, Math.round((Date.now() - parsed) / 86400000))
+  if (/\byesterday\b/i.test(text)) return 1
+  const date = text.match(/[a-z]{3,9} \d{1,2}, \d{4}$/i)
+  const time = date ? new Date(date[0]).getTime() : NaN
+  return Number.isNaN(time) ? null : Math.max(0, Math.round((Date.now() - time) / 86400000))
 }
 
 function dateBucket(published: string): string {
-  if (!published) return 'Unknown'
-  const days = parseRelativeDate(published)
+  const days = daysAgo(published)
+  if (days === null) return 'Unknown'
   if (days <= 0) return 'Today'
   if (days === 1) return 'Yesterday'
   if (days <= 7) return 'Past week'
   if (days <= 30) return 'Past month'
-  // Try to extract a month name from the published string
-  for (const m of MONTH_NAMES) {
-    if (published.toLowerCase().includes(m.toLowerCase())) return m
-  }
-  // Fallback: more than 30 days ago
-  const match = published.match(/(\w+)\s+\d{1,2},\s*\d{4}/)
-  if (match) return match[1]
-  return 'Older'
+  return published.match(/(\w+)\s+\d{1,2},\s*\d{4}/)?.[1] ?? 'Older'
 }
 
 function groupBy(videos: Video[], key: (v: Video) => string): Map<string, Video[]> {
@@ -125,8 +118,9 @@ function renderPageHead(nav: NavigationState) {
   ))
 }
 
-function renderFilterBar(onOption: (option: string) => void): HTMLElement {
-  const bar = h('div', { class: 'df-toolbar', role: 'toolbar', 'aria-label': 'Filter' })
+function renderFilterBar(onOption: (option: string) => void) {
+  const dates = h('div', { class: 'df-toolbar-dates' })
+  const bar = h('div', { class: 'df-toolbar', role: 'toolbar', 'aria-label': 'Filter' }, dates)
   SUBSCRIPTION_FILTERS.forEach((o, i) => {
     const chip = h('button', { type: 'button', class: i === 0 ? 'df-chip df-active' : 'df-chip', text: o, 'aria-pressed': String(i === 0) })
     chip.addEventListener('click', () => {
@@ -136,10 +130,10 @@ function renderFilterBar(onOption: (option: string) => void): HTMLElement {
       })
       onOption(o)
     })
-    bar.appendChild(chip)
+    ;(o === 'By creator' ? bar : dates).appendChild(chip)
   })
   content.appendChild(bar)
-  return bar
+  return { bar, dates }
 }
 
 // Channel names inside a row are a second link inside the row's own <a>. A plain
@@ -234,7 +228,7 @@ function tableHead(): HTMLElement {
 function dateGroup(label: string): { group: HTMLElement; count: HTMLElement } {
   const count = h('span', { class: 'df-group-count' })
   const group = h('div', { class: 'df-date-group' },
-    h('div', { class: 'df-date-group-header', role: 'heading', 'aria-level': '2' }, h('span', { text: label }), count),
+    label ? h('div', { class: 'df-date-group-header', role: 'heading', 'aria-level': '2' }, h('span', { text: label }), count) : null,
   )
   return { group, count }
 }
@@ -412,11 +406,7 @@ export const homeFeedFeature: Feature = {
     const toolbar = nav.route === 'subscriptions' ? renderFilterBar((option) => {
       if (option === subscriptionsFilter) return
       subscriptionsFilter = option
-      if (allSubscriptions.length) {
-        subscriptionGroups.clear()
-        list.replaceChildren()
-        appendSubscriptions(allSubscriptions)
-      }
+      if (allSubscriptions.length) regroupSubscriptions()
       fillWindow()
     }) : null
 
@@ -447,7 +437,10 @@ export const homeFeedFeature: Feature = {
     let subscriptionsFilter: string = 'All'
     const allSubscriptions: Video[] = []
     const subscriptionGroups = new Map<string, ReturnType<typeof dateGroup> & { size: number; age: number }>()
-    let lastPublished = ''
+    let lastDays = 0
+    // False until some video's date can be read. YouTube in another language sends none.
+    let hasDates = false
+    let emptyPages = 0
     const creatorOptions = new Map<string, HTMLOptionElement>()
     let creatorSelect: HTMLSelectElement | null = null
 
@@ -462,10 +455,10 @@ export const homeFeedFeature: Feature = {
 
     // Newest first: once the feed is older than the chosen range, no later page adds to it.
     const pastRange = () => {
+      if (emptyPages >= 2) return true
       const range = SUBSCRIPTION_FILTERS.indexOf(subscriptionsFilter)
       if (range < 1 || range > 4) return false
-      const oldest = SUBSCRIPTION_FILTERS.indexOf(dateBucket(lastPublished))
-      return oldest === -1 || oldest > range
+      return lastDays > [0, 1, 7, 30][range - 1]
     }
 
     // Scrolling is what asks for more, so a first page too short to scroll never asked:
@@ -498,7 +491,7 @@ export const homeFeedFeature: Feature = {
           if (id) navigateTo(`/channel/${id}`)
         }
         creatorSelect.appendChild(h('option', { value: '', text: 'Go to creator…' }))
-        toolbar?.appendChild(creatorSelect)
+        toolbar?.bar.appendChild(creatorSelect)
       }
       // Only creators we have a channel id for - the rest are nowhere to route to.
       let changed = false
@@ -518,18 +511,28 @@ export const homeFeedFeature: Feature = {
       }
     }
 
+    function regroupSubscriptions() {
+      emptyPages = 0
+      subscriptionGroups.clear()
+      list.replaceChildren()
+      appendSubscriptions(allSubscriptions)
+    }
+
     // A continuation can extend several groups. Leave their rows in place so that
     // paging doesn't take focus away from a link. Only a filter change starts over.
     function appendSubscriptions(videos: Video[]) {
       updateCreatorSelect(videos)
       const byCreator = subscriptionsFilter === 'By creator'
-      const page = groupBy(videos, (v) => byCreator ? v.channel || 'Unknown' : dateBucket(v.published))
+      const page = groupBy(videos, (v) => byCreator ? v.channel || 'Unknown' : hasDates ? dateBucket(v.published) : '')
       const before = subscriptionGroups.size
+      if (!byCreator && hasDates && subscriptionsFilter !== 'All') {
+        for (const label of page.keys()) if (label !== subscriptionsFilter) page.delete(label)
+      }
+      emptyPages = page.size ? 0 : emptyPages + 1
       for (const [label, items] of page) {
-        if (!byCreator && subscriptionsFilter !== 'All' && label !== subscriptionsFilter) continue
         let bucket = subscriptionGroups.get(label)
         if (!bucket) {
-          const age = byCreator ? 0 : Math.min(...items.map((v) => parseRelativeDate(v.published)))
+          const age = byCreator ? 0 : Math.min(...items.map((v) => daysAgo(v.published) ?? 0))
           bucket = { ...dateGroup(label), size: 0, age }
           subscriptionGroups.set(label, bucket)
         }
@@ -584,11 +587,15 @@ export const homeFeedFeature: Feature = {
       const newVids = videos.filter((v) => !videoIds.has(v.id))
       newVids.forEach((v) => videoIds.add(v.id))
       if (nav.route === 'subscriptions') {
+        const hadDates = hasDates
         for (const v of newVids) {
           allSubscriptions.push(v)
-          if (v.published) lastPublished = v.published
+          const days = daysAgo(v.published)
+          if (days !== null) { lastDays = days; hasDates = true }
         }
-        appendSubscriptions(newVids)
+        toolbar!.dates.hidden = !hasDates
+        if (hasDates !== hadDates) regroupSubscriptions()
+        else appendSubscriptions(newVids)
       } else if (nav.route === 'history') {
         newVids.forEach(appendHistoryVideo)
       } else {

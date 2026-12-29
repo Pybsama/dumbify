@@ -362,6 +362,41 @@ describe('reading view', { skip }, () => {
     assert.equal(await rows.count(), 61)
   })
 
+  const published = (dates) => sampleVideos(dates.length).map((v, i) => ({ ...v, live: false, published: dates[i] }))
+  const groupNames = (p) => p.locator('.df-date-group-header > span:first-child').allTextContents()
+
+  async function subscriptions(videos, token) {
+    const p = await h.context.newPage()
+    await p.route('**/feed/subscriptions', (r) => r.fulfill({ contentType: 'text/html', body: subscriptionsPage(videos, token) }))
+    await p.goto('https://www.youtube.com/feed/subscriptions')
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+    return p
+  }
+
+  test('subscriptions: short dates are read, and a date that can’t be is never "Today"', async () => {
+    const p = await subscriptions(published(['5m ago', '3h ago', '1d ago', '5d ago', '3w ago', 'Streamed 2mo ago', '2y ago', 'vor 3 Stunden']))
+    assert.deepEqual(await groupNames(p), ['Today', 'Yesterday', 'Past week', 'Past month', 'Older', 'Unknown'])
+    assert.deepEqual(await p.locator('.df-group-count').allTextContents(), ['2', '1', '1', '1', '2', '1'])
+  })
+
+  test('subscriptions: no date groups or filters when no date can be read', async () => {
+    const p = await subscriptions(published(['vor 3 Stunden', 'hace 2 días', 'há 5 meses', '3 दिन पहले', '']))
+    assert.equal(await p.locator('.df-item-row').count(), 5)
+    assert.equal(await p.locator('.df-date-group-header').count(), 0)
+    assert.equal(await p.getByRole('button', { name: 'Today', exact: true }).isVisible(), false)
+  })
+
+  test('subscriptions: a filter that finds nothing more stops loading', async () => {
+    const page = (n, dates) => published(dates).map((v) => ({ ...v, id: `p${n}${v.id.slice(2)}` }))
+    const p = await subscriptions(page(0, ['2h ago', ...Array(29).fill('')]), 'next')
+    let asked = 0
+    await p.route('**/youtubei/**', (r) => r.fulfill({ json: feedContinuation(page(++asked, Array(30).fill('')), 'next') }))
+    await p.getByRole('button', { name: 'Today', exact: true }).click()
+    await p.waitForTimeout(1500)
+    assert.equal(await p.locator('.df-item-row').count(), 1)
+    assert.ok(asked <= 2, `asked for ${asked} more pages`)
+  })
+
   test('history groups by day, counts each day, and bundles Shorts without numbering them', async () => {
     const p = await h.youtube('/feed/history')
     await p.waitForSelector('.df-date-group')

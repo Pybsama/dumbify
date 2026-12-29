@@ -92,6 +92,11 @@ html.df-failed #dumbify-root {
   color: inherit;
 }
 
+/* A class that sets display would otherwise win over the attribute. */
+#dumbify-root [hidden]:not(.df-native-player *) {
+  display: none !important;
+}
+
 #dumbify-root ::selection {
   background: var(--df-selection);
 }
@@ -1080,11 +1085,15 @@ video.df-wall {
 
 /* ---- Filters and tabs ---- */
 
-.df-toolbar {
+.df-toolbar,
+.df-toolbar-dates {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.df-toolbar {
   padding: 0 0 18px;
   font-family: var(--df-font-ui);
   font-size: var(--df-ui-size);
