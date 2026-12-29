@@ -504,10 +504,10 @@ export function wallpaperSection(store: SettingsStore): HTMLElement {
       label: 'Wallpaper blur', min: 0, max: 40, step: 1,
       get: (s) => s.wallpaperBlur, set: (v) => ({ wallpaperBlur: v }), format: (v) => `${v}px`,
     })),
-    row('Fade', 'Blends the wallpaper toward your theme so text stays easy to read.', slider(store, {
+    showWhen(row('Fade', 'Blends the wallpaper toward your theme so text stays easy to read.', slider(store, {
       label: 'Wallpaper fade', min: 0, max: 0.9, step: 0.05,
       get: (s) => s.wallpaperFade, set: (v) => ({ wallpaperFade: v }), format: (v) => `${Math.round(v * 100)}%`,
-    })),
+    })), store, (s) => s.wallpaperPlacement === 'window'),
     panels,
   )
   showWhen(adjust, store, (s) => s.wallpaper.source !== 'none')

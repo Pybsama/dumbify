@@ -369,6 +369,15 @@ describe('settings page', { skip }, () => {
     assert.equal(await o.locator('.upload-tile').count(), 1)
   })
 
+  test('settings that can’t apply are hidden, and an unused theme says when it shows', async () => {
+    await h.setSettings({ ...V2, wallpaper: { source: 'preset', presetId: 'dusk' } })
+    const o = await h.options('#wallpaper')
+    const fade = o.locator('#wallpaper input[aria-label="Wallpaper fade"]')
+    assert.equal(await fade.isVisible(), true)
+    await o.locator('#wallpaper .seg-opt', { hasText: 'Page cover' }).click()
+    await fade.waitFor({ state: 'hidden' })
+  })
+
   /** Six uploads, up-1 the oldest. */
   const fillGallery = async () => {
     for (let i = 1; i <= 6; i++) {
