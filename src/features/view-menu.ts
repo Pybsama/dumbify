@@ -3,7 +3,7 @@
 // click away in Settings.
 
 import { setSettings } from '../core/storage'
-import { onAppearance, showToast } from '../core/UIEngine'
+import { currentSettings, onAppearance, root, showToast, useNormalYouTube } from '../core/UIEngine'
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, type DumbifySettings } from '../core/settings'
 import { FONTS } from '../core/themes'
 import { wallpaperShowing } from '../core/appearance'
@@ -12,13 +12,29 @@ import { icon, type IconName } from '../ui/icons'
 import { shortcutLabel } from '../ui/routes'
 
 let close: (() => void) | null = null
+/** Shows what is stored again, after a choice that wasn't. */
+let repaint: (() => void) | null = null
 
 export function closeViewMenu() {
   close?.()
 }
 
 export function save(patch: Partial<DumbifySettings>) {
-  setSettings(patch).catch((err) => showToast(err instanceof Error ? err.message : 'Couldn’t save that change'))
+  setSettings(patch).catch((err) => {
+    repaint?.()
+    showToast(err instanceof Error ? err.message : 'Couldn’t save that change')
+  })
+}
+
+// Choices to come back to, kept with the page: a quick switch forgets them otherwise.
+export const LAST_WIDTH = 'dumbify:page-width'
+
+export function remember(key: string, value: string) {
+  try { localStorage.setItem(key, value) } catch { /* storage blocked */ }
+}
+
+export function recall(key: string): string | null {
+  try { return localStorage.getItem(key) } catch { return null }
 }
 
 export function openOptions() {
@@ -85,24 +101,26 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
     const next = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, (pending ?? size) + d))
     pending = next
     paintSize(next)
-    setSettings({ fontSize: next }).catch((err) => {
-      pending = null
-      paintSize(size)
-      showToast(err instanceof Error ? err.message : 'Couldn’t save that change')
-    })
+    save({ fontSize: next })
   }
   smaller.addEventListener('click', () => step(-1))
   larger.addEventListener('click', () => step(1))
   menu.appendChild(row('type', 'Text size', h('div', { class: 'df-stepper' }, smaller, value, larger)))
 
-  const layout = segmented<DumbifySettings['layout']>('Feed style', [
+  // The layout of the page being looked at: a video has its own.
+  const feed = segmented<DumbifySettings['layout']>('Feed style', [
     { value: 'list', label: 'List', icon: 'list' },
     { value: 'cards', label: 'Cards', icon: 'cards' },
     { value: 'table', label: 'Table', icon: 'table' },
   ], (v) => save({ layout: v }))
-  menu.appendChild(row('layout', 'Feed style', layout.el))
+  const watch = segmented<DumbifySettings['watchLayout']>('Layout', [
+    { value: 'classic', label: 'Classic' },
+    { value: 'theater', label: 'Theater' },
+    { value: 'split', label: 'Split' },
+  ], (v) => save({ watchLayout: v }))
+  menu.appendChild(root.dataset.route === 'watch' ? row('layout', 'Layout', watch.el) : row('layout', 'Feed style', feed.el))
 
-  const width = switchButton('Full page width', false, (on) => save({ pageWidth: on ? 'full' : 'standard' }))
+  const width = switchButton('Full page width', false, (on) => save({ pageWidth: on ? 'full' : recall(LAST_WIDTH) === 'narrow' ? 'narrow' : 'standard' }))
   menu.appendChild(row('width', 'Full page width', width))
 
   const sidebarSeg = segmented<DumbifySettings['sidebar']>('Sidebar', [
@@ -130,25 +148,37 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
     class: 'df-menu-item', type: 'button',
     onclick: () => { closeViewMenu(); openOptions() },
   }, icon('sliders'), 'All settings…'))
+  menu.appendChild(h('button', { class: 'df-menu-item', type: 'button', onclick: useNormalYouTube },
+    icon('play'), 'Show this tab in normal YouTube'))
+  menu.appendChild(h('button', {
+    class: 'df-menu-item', type: 'button', onclick: () => save({ enabled: false }),
+    title: 'Reloads your open YouTube tabs. Turn it back on from the toolbar button.',
+  }, icon('power'), 'Turn Dumbify off'))
   menu.appendChild(h('div', { class: 'df-menu-foot' },
     h('span', { text: `${shortcutLabel('K')} Search` }),
     h('span', { text: `${shortcutLabel('\\')} Sidebar` }),
     h('span', { text: `${shortcutLabel('L', true)} Dark mode` }),
   ))
 
-  const unsubscribe = onAppearance((s) => {
+  const paint = (s: DumbifySettings) => {
     size = s.fontSize
     // An echo of an earlier step is not news; the one that matches the last ask settles it.
     if (pending === s.fontSize) pending = null
     if (pending === null) paintSize(s.fontSize)
     for (const b of tileButtons) b.setAttribute('aria-checked', String(b.dataset.font === s.font))
-    layout.paint(s.layout)
+    feed.paint(s.layout)
+    watch.paint(s.watchLayout)
     setSwitch(width, s.pageWidth === 'full')
     sidebarSeg.paint(s.sidebar)
     mode.paint(s.mode)
     wallRow.hidden = s.wallpaper.source === 'none'
     setSwitch(wallSwitch, wallpaperShowing(s))
-  })
+  }
+  const unsubscribe = onAppearance(paint)
+  repaint = () => {
+    pending = null
+    paint(currentSettings())
+  }
 
   return { menu, unsubscribe }
 }
@@ -181,6 +211,7 @@ export function toggleViewMenu(button: HTMLElement) {
     menu.remove()
     button.setAttribute('aria-expanded', 'false')
     close = null
+    repaint = null
   }
   menu.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
 }

@@ -54,8 +54,20 @@ describe('popup', { skip }, () => {
     assert.equal(await p.evaluate(() => window.opened), 'https://github.com/ednrb/dumbify/issues')
   })
 
+  test('high contrast: switches and the chosen option can be told apart', async () => {
+    const p = await h.popup()
+    await p.emulateMedia({ forcedColors: 'active' })
+    const style = (sel, prop) => p.locator(sel).first().evaluate((el, k) => getComputedStyle(el)[k], prop)
+    const power = '.pop-header .switch'
+    assert.equal(await style(power, 'outlineStyle'), 'solid')
+    assert.notEqual(await style(power, 'backgroundColor'), await style(`${power} .df-switch`, 'backgroundColor'))
+    assert.equal(await style('.seg-opt:has(:checked) .seg-face', 'borderTopWidth'), '2px')
+    assert.equal(await style('.seg-opt:not(:has(:checked)) .seg-face', 'borderTopWidth'), '0px')
+  })
+
   test('off hides the controls and says what off means', async () => {
     const p = await h.popup()
+    assert.match(await p.locator('.pop-note').textContent(), /reloads your open YouTube tabs/)
     await p.locator('.pop-header [role="switch"]').click()
     await h.until(async () => (await h.getSettings())?.enabled === false)
     await p.waitForSelector('.pop-off:not([hidden])')

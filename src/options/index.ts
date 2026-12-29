@@ -76,7 +76,7 @@ async function main() {
     wallpaperSection(store),
     layoutSection(store),
     watchSection(store),
-    shortcutsSection(),
+    shortcutsSection(store),
     backupSection(store),
     aboutSection(),
   )

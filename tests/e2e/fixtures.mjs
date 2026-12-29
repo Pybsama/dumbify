@@ -206,7 +206,7 @@ export function watchPage(v = sampleVideos()[0]) {
     },
     // A player shaped like YouTube's: #movie_player with a <video> inside it, painted so a
     // screenshot shows where it went.
-    body: `<div id="player"><div id="movie_player" class="html5-video-player" style="background: radial-gradient(circle at 30% 35%, #4a5160, #0d0e11 72%)"><video style="width:100%;height:100%"></video></div></div>`,
+    body: `<div id="player"><div id="movie_player" class="html5-video-player" tabindex="-1" style="background: radial-gradient(circle at 30% 35%, #4a5160, #0d0e11 72%)"><video style="width:100%;height:100%"></video></div></div>`,
   })
 }
 
@@ -261,7 +261,8 @@ function route(url) {
   if (u.pathname === '/' || u.pathname === '') return { status: 200, contentType: 'text/html', body: homePage() }
   if (u.pathname === '/feed/subscriptions') return { status: 200, contentType: 'text/html', body: subscriptionsPage() }
   if (u.pathname === '/feed/history') return { status: 200, contentType: 'text/html', body: historyPage() }
-  if (u.pathname === '/watch' || u.pathname.startsWith('/embed/')) return { status: 200, contentType: 'text/html', body: watchPage() }
+  if (u.pathname === '/watch' || /^\/(embed|live)\//.test(u.pathname)) return { status: 200, contentType: 'text/html', body: watchPage() }
+  if (u.pathname.startsWith('/hashtag/')) return { status: 200, contentType: 'text/html', body: homePage() }
   if (u.pathname.startsWith('/channel/') || u.pathname.startsWith('/@')) {
     return { status: 200, contentType: 'text/html', body: page({ initialData: { contents: { twoColumnBrowseResultsRenderer: { tabs: [] } } } }) }
   }

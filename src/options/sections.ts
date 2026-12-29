@@ -343,16 +343,19 @@ function keys(...parts: string[]): HTMLElement {
   return h('span', { class: 'keys' }, ...parts.map((p) => h('kbd', { text: p })))
 }
 
-export function shortcutsSection(): HTMLElement {
+export function shortcutsSection(store: SettingsStore): HTMLElement {
   const mod = MAC ? '⌘' : 'Ctrl'
   const shift = MAC ? '⇧' : 'Shift'
   return section('shortcuts', 'keyboard', 'Shortcuts', 'Get around without the mouse.',
     row('Search', '', keys(mod, 'K')),
     row('Show or hide the sidebar', '', keys(mod, '\\')),
     row('Switch light and dark', '', keys(mod, shift, 'L')),
-    row('Full-screen video', 'On a watch page.', keys('F')),
-    row('Post a comment or reply', 'While typing it.', keys(mod, 'Enter')),
-    row('Close a menu', '', keys('Esc')),
+    row('Use these shortcuts', 'Turn them off if they clash with another tool.', toggle(store, {
+      label: 'Use these shortcuts', get: (s) => s.shortcuts, set: (v) => ({ shortcuts: v }),
+    })),
+    row('Full-screen video', 'On a watch page. Always on.', keys('F')),
+    row('Post a comment or reply', 'While typing it. Always on.', keys(mod, 'Enter')),
+    row('Close a menu', 'Always on.', keys('Esc')),
   )
 }
 

@@ -1,5 +1,5 @@
 import type { Feature, NavigationState, Video, Channel, Route } from '../types'
-import { content, renderNotFound, sheet, onAppearance, emptyState, failedState, showToast } from '../core/UIEngine'
+import { content, renderNotFound, renderNoView, sheet, onAppearance, emptyState, failedState, showToast } from '../core/UIEngine'
 import { accountId, extractPageError, extractPageVideosWithContinuation, fetchFreshData, fetchBrowseContinuation, fetchSearchContinuation, fetchSearchResults, fetchChannelPage, fetchChannelPlaylists, fetchUserPlaylists, fetchPlaylistPage, setChannelSubscription } from '../core/DataExtractor'
 import type { FeedPage, SearchItem, PlaylistItem } from '../core/DataExtractor'
 import { savedList, saveList, type SavedList } from '../core/last-list'
@@ -412,14 +412,14 @@ export const homeFeedFeature: Feature = {
     content.replaceChildren()
 
     // A page that genuinely doesn't exist gets the 404. A real YouTube page this
-    // extension simply has no view for (trending, gaming, account) goes home.
+    // extension simply has no view for (a post, a clip, account) says so.
     const pageError = extractPageError()
     if (pageError) {
       renderNotFound(pageError)
       return
     }
     if (nav.route === 'unknown') {
-      location.replace('/')
+      renderNoView()
       return
     }
 
@@ -825,8 +825,7 @@ export const homeFeedFeature: Feature = {
     content.replaceChildren()
   },
 
-  update(nav: NavigationState) {
-    this.unmount()
-    this.mount(nav)
+  update() {
+    location.reload()
   },
 }

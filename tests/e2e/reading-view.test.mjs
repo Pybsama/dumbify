@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { commentsPage, feedContinuation, homePage, playlistPage, sampleVideos, searchContinuation, searchPage, subscriptionsPage } from './fixtures.mjs'
+import { commentsPage, feedContinuation, homePage, playlistPage, sampleVideos, searchContinuation, searchPage, subscriptionsPage, watchPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -128,29 +128,85 @@ describe('reading view', { skip }, () => {
     await h.until(async () => !(await p.evaluate(() => document.getElementById('dumbify-root').classList.contains('df-drawer-open'))), { what: 'drawer closed' })
   })
 
+  test('keyboard: Space and Page Down scroll a fresh page, with no click first', async () => {
+    const p = await h.youtube('/')
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+    const top = () => p.locator('.df-sheet').evaluate((el) => el.scrollTop)
+    await p.keyboard.press('Space')
+    await h.until(async () => (await top()) > 100, { what: 'Space to scroll' })
+    await p.keyboard.press('Home')
+    await h.until(async () => (await top()) === 0, { what: 'Home to scroll back' })
+    await p.keyboard.press('PageDown')
+    await h.until(async () => (await top()) > 100, { what: 'Page Down to scroll' })
+    assert.equal(await p.locator('.df-sheet').evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
+  })
+
+  test('keyboard: the first Tab skips to the first video', async () => {
+    const p = await h.youtube('/')
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+    await p.keyboard.press('Tab')
+    assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Skip to content')
+    await p.keyboard.press('Enter')
+    assert.ok(await p.locator('.df-item-row').first().evaluate((el) => el === document.activeElement))
+  })
+
+  test('keyboard: Space still belongs to the player, and to a comment being typed', async () => {
+    const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-native-player' })
+    await p.evaluate(() => {
+      document.getElementById('movie_player').addEventListener('keydown', (e) => {
+        if (e.key === ' ') { window.playerSpace = true; e.preventDefault() }
+      })
+    })
+    await p.keyboard.press('Space')
+    assert.equal(await p.evaluate(() => window.playerSpace), true)
+    assert.equal(await p.locator('.df-sheet').evaluate((el) => el.scrollTop), 0)
+    await p.click('.df-comments-btn')
+    await p.locator('.df-comment-input').click()
+    await p.keyboard.type('two words')
+    assert.equal(await p.locator('.df-comment-input').inputValue(), 'two words')
+  })
+
   test('keyboard: search, sidebar and dark mode shortcuts', async () => {
     const p = await h.youtube('/')
     await p.waitForSelector('.df-search-input')
-    await p.keyboard.press('Control+k')
+    await p.keyboard.press('ControlOrMeta+k')
     assert.equal(await p.evaluate(() => document.activeElement?.className), 'df-search-input')
     await p.locator('.df-search-input').blur()
 
-    await p.keyboard.press('Control+Shift+L')
+    await p.keyboard.press('ControlOrMeta+Shift+L')
     await h.until(async () => (await h.getSettings())?.mode === 'dark', { what: 'dark mode' })
     await h.until(async () => (await rootAttr(p, 'scheme')) === 'dark')
 
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await h.until(async () => (await h.getSettings())?.sidebar === 'hidden', { what: 'sidebar hidden' })
     // ...and back again, the way Notion's does.
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await h.until(async () => (await h.getSettings())?.sidebar === 'expanded', { what: 'sidebar back' })
+  })
+
+  test('keyboard: shortcuts can be turned off, and a Mac’s Ctrl keys are left alone', async () => {
+    const p = await h.youtube('/')
+    const active = () => p.evaluate(() => document.activeElement?.className)
+    if (process.platform === 'darwin') {
+      await p.keyboard.press('Control+k')
+      assert.notEqual(await active(), 'df-search-input')
+    }
+    await h.patchSettings({ shortcuts: false })
+    await p.waitForSelector('#dumbify-root[data-shortcuts="off"]')
+    await p.keyboard.press('ControlOrMeta+k')
+    assert.notEqual(await active(), 'df-search-input')
+    assert.equal(await p.locator('.df-kbd').first().isVisible(), false)
+    await h.patchSettings({ shortcuts: true })
+    await p.waitForSelector('#dumbify-root[data-shortcuts="on"]')
+    await p.keyboard.press('ControlOrMeta+k')
+    assert.equal(await active(), 'df-search-input')
   })
 
   test('pinning the drawer open brings back the sidebar last shown, icons-only included', async () => {
     await h.setSettings({ ...V2, sidebar: 'rail' })
     const p = await h.youtube('/')
     await p.waitForSelector('#dumbify-root[data-sidebar="rail"]')
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await p.waitForSelector('#dumbify-root[data-sidebar="hidden"]')
     await p.click('.df-drawer-btn')
     await p.waitForSelector('#dumbify-root.df-drawer-open')
@@ -163,12 +219,12 @@ describe('reading view', { skip }, () => {
     await h.setSettings({ ...V2, sidebar: 'rail' })
     const p = await h.youtube('/')
     await p.waitForSelector('#dumbify-root[data-sidebar="rail"]')
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await h.until(async () => (await h.getSettings())?.sidebar === 'hidden', { what: 'hidden' })
     // Even across a reload while it is hidden.
     await p.reload()
     await p.waitForSelector('#dumbify-root[data-sidebar="hidden"]')
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await h.until(async () => (await h.getSettings())?.sidebar === 'rail', { what: 'the rail, not the full sidebar' })
   })
 
@@ -260,6 +316,123 @@ describe('reading view', { skip }, () => {
     await h.until(async () => (await rootVar(p, '--df-font-size')) === '21px')
     await p.keyboard.press('Escape')
     assert.equal(await menu.count(), 0)
+  })
+
+  test('high contrast: switches show, and only saved playlists are ticked', async () => {
+    const p = await h.youtube('/')
+    await p.emulateMedia({ forcedColors: 'active' })
+    await p.click('.df-topbar [aria-label="View options"]')
+    const style = (sel, prop) => p.locator(sel).first().evaluate((el, k) => getComputedStyle(el)[k], prop)
+    assert.equal(await style('.df-menu .df-switch', 'outlineStyle'), 'solid')
+    assert.equal(await style('.df-seg > label:has(:checked)', 'borderTopWidth'), '2px')
+    // The Save menu's own rows, without the requests that fill it.
+    await p.evaluate(() => {
+      const row = (on) => `<button class="df-save-row ${on}"><span class="df-save-row-box"><svg class="df-icon"></svg></span></button>`
+      document.getElementById('dumbify-content').insertAdjacentHTML('beforeend', row('') + row('df-save-row--on'))
+    })
+    assert.equal(await style('.df-save-row:not(.df-save-row--on) .df-icon', 'visibility'), 'hidden')
+    assert.equal(await style('.df-save-row--on .df-icon', 'visibility'), 'visible')
+  })
+
+  test('on a right-to-left YouTube the menu stays on screen and rows keep their order', async () => {
+    const p = await h.context.newPage()
+    const videos = sampleVideos(3)
+    videos[0].title = 'كيف تصنع الخبز 101'
+    await p.route('https://www.youtube.com/', (r) => r.fulfill({
+      contentType: 'text/html', body: homePage(videos).replace('<html>', '<html dir="rtl" lang="ar">'),
+    }))
+    await p.goto('https://www.youtube.com/')
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+    await p.click('.df-topbar [aria-label="View options"]')
+    const menu = await p.locator('.df-menu').boundingBox()
+    assert.ok(menu.x >= 0 && menu.x + menu.width <= 1280, `menu at ${menu.x}`)
+    const x = (sel) => p.locator(sel).first().evaluate((el) => el.getBoundingClientRect().x)
+    assert.ok(await x('.df-item-views') < await x('.df-item-date'))
+    assert.equal(await p.locator('.df-item-title').first().evaluate((el) => getComputedStyle(el).unicodeBidi), 'plaintext')
+  })
+
+  test('view menu: one tab can go to normal YouTube and come back', async () => {
+    const other = await h.youtube('/')
+    const p = await h.youtube('/')
+    await p.click('.df-topbar [aria-label="View options"]')
+    await p.locator('.df-menu-item', { hasText: 'normal YouTube' }).click()
+    await p.waitForSelector('.df-return')
+    assert.equal(await p.locator('#dumbify-root').count(), 0)
+    assert.equal(await p.locator('ytd-app').evaluate((el) => getComputedStyle(el).visibility), 'visible')
+    // It holds on the tab's next page, and nowhere else.
+    await p.goto('https://www.youtube.com/watch?v=vid00000000')
+    await p.waitForSelector('.df-return')
+    await other.reload()
+    await other.waitForSelector('#dumbify-root .df-item-row')
+    await p.click('.df-return')
+    await p.waitForSelector('#dumbify-root .df-watch-title')
+  })
+
+  test('view menu: Dumbify can be turned off', async () => {
+    const p = await h.youtube('/')
+    await p.click('.df-topbar [aria-label="View options"]')
+    await p.locator('.df-menu-item', { hasText: 'Turn Dumbify off' }).click()
+    await p.waitForSelector('#dumbify-root', { state: 'detached' })
+    assert.equal((await h.getSettings()).enabled, false)
+    await h.setSettings(V2)
+    await p.waitForSelector('#dumbify-root')
+  })
+
+  test('view menu: no wallpaper switch without a wallpaper, and a video’s own layouts on a video', async () => {
+    const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-watch-title' })
+    await p.click('.df-topbar [aria-label="View options"]')
+    const wall = p.locator('.df-menu [aria-label="Show wallpaper"]')
+    assert.equal(await wall.isVisible(), false)
+    await p.locator('.df-menu label[title="Theater"]').click()
+    await h.until(async () => (await rootAttr(p, 'watch')) === 'theater', { what: 'theater' })
+    assert.equal((await h.getSettings()).layout, 'list')
+    await h.patchSettings({ wallpaper: { source: 'preset', presetId: 'dusk' } })
+    await wall.waitFor()
+  })
+
+  test('Dark mode twice gives Auto back, and Full width twice gives Narrow back', async () => {
+    await h.setSettings({ ...V2, mode: 'auto', pageWidth: 'narrow' })
+    const p = await h.youtube('/')
+    const saved = (key, value) => h.until(async () => (await h.getSettings())[key] === value, { what: `${key} ${value}` })
+    const dark = p.locator('.df-sidebar-foot [role="switch"]')
+    await h.until(async () => (await rootAttr(p, 'width')) === 'narrow', { what: 'narrow page' })
+    await dark.click()
+    await saved('mode', 'dark')
+    await h.until(async () => (await rootAttr(p, 'scheme')) === 'dark')
+    await dark.click()
+    await saved('mode', 'auto')
+
+    await p.click('.df-topbar [aria-label="View options"]')
+    const full = p.locator('.df-menu [aria-label="Full page width"]')
+    await full.click()
+    await saved('pageWidth', 'full')
+    await full.click()
+    await saved('pageWidth', 'narrow')
+
+    // A mode picked outright is not Auto, whatever came before.
+    await h.patchSettings({ mode: 'light' })
+    await h.until(async () => (await rootAttr(p, 'scheme')) === 'light')
+    await dark.click()
+    await saved('mode', 'dark')
+    await h.until(async () => (await rootAttr(p, 'scheme')) === 'dark')
+    await dark.click()
+    await saved('mode', 'light')
+  })
+
+  test('view menu: a choice that could not be saved is not left marked', async () => {
+    const p = await h.youtube('/')
+    await p.click('.df-topbar [aria-label="View options"]')
+    const picked = (title) => p.locator(`.df-menu label[title="${title}"] input`).evaluate((el) => el.checked)
+    // An invalidated extension is how a save fails in a tab left open over an update.
+    const cdp = await h.context.newCDPSession(p)
+    const worlds = []
+    cdp.on('Runtime.executionContextCreated', (e) => worlds.push(e.context))
+    await cdp.send('Runtime.enable')
+    const { id } = worlds.find((w) => w.origin.startsWith('chrome-extension://'))
+    await cdp.send('Runtime.evaluate', { contextId: id, expression: 'chrome.storage.local.set = () => Promise.reject(new Error("no"))' })
+    await p.locator('.df-menu label[title="Cards"]').click()
+    await p.waitForSelector('.df-toast')
+    assert.deepEqual([await picked('Cards'), await picked('List')], [false, true])
   })
 
   test('view menu: quick clicks on the size stepper are each a step', async () => {
@@ -627,6 +800,80 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('.df-comments-btn').isVisible(), false)
     const video = await p.locator('.df-player').boundingBox()
     assert.ok(video.width >= 600, `video is ${video.width}px wide at 1280`)
+  })
+
+  test('a /live/ link opens the stream, at its time', async () => {
+    const p = await h.context.newPage()
+    await p.goto('https://www.youtube.com/live/vid00000000?t=90')
+    await p.waitForSelector('.df-watch-title')
+    assert.equal(new URL(p.url()).pathname + new URL(p.url()).search, '/watch?v=vid00000000&t=90')
+  })
+
+  test('moving away from a video without a page load reloads, so the new page has its own data', async () => {
+    const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-watch-title' })
+    await p.evaluate(() => {
+      window.__sameDocument = true
+      history.pushState({}, '', '/')
+      window.dispatchEvent(new Event('yt-navigate-finish'))
+    })
+    await p.waitForFunction(() => !window.__sameDocument)
+    await p.waitForSelector('#df-feed > .df-item-row:not(.df-skeleton)')
+    assert.equal(await p.locator('#df-feed > .df-item-row').count(), 18)
+  })
+
+  test('signed out: a hidden video never plays, and normal YouTube is one click away', async () => {
+    const p = await h.context.newPage()
+    await p.route('**/watch?*', (r) => r.fulfill({
+      contentType: 'text/html', body: watchPage().replace('"LOGGED_IN":true', '"LOGGED_IN":false'),
+    }))
+    await p.goto('https://www.youtube.com/watch?v=vid00000000')
+    await p.waitForSelector('.df-signin')
+    const paused = await p.evaluate(async () => {
+      const c = document.createElement('canvas')
+      c.getContext('2d')
+      const v = document.querySelector('video')
+      v.muted = true
+      v.srcObject = c.captureStream(5)
+      v.play().catch(() => {})
+      await new Promise((r) => setTimeout(r, 300))
+      return v.paused
+    })
+    assert.equal(paused, true)
+    await p.click('.df-signin button')
+    await p.waitForSelector('.df-return')
+    assert.equal(await p.locator('.df-signin').count(), 0)
+  })
+
+  test('a page with no view says so, and opens in normal YouTube', async () => {
+    const p = await h.youtube('/hashtag/joinery', { waitFor: '.df-404' })
+    assert.equal(await p.locator('.df-404-msg').textContent(), 'Dumbify has no view for this page')
+    assert.equal(await p.locator('.df-404 a').getAttribute('href'), '/')
+    await p.click('.df-404 button')
+    await p.waitForSelector('.df-return')
+    assert.equal(new URL(p.url()).pathname, '/hashtag/joinery')
+  })
+
+  test('a new install is dark on a dark system; an update from 2.0 stays light', async () => {
+    await h.sw.evaluate(() => chrome.storage.local.clear())
+    const p = await h.context.newPage()
+    await p.emulateMedia({ colorScheme: 'dark' })
+    await p.goto('https://www.youtube.com/')
+    await p.waitForSelector('#dumbify-root[data-scheme="dark"]')
+    await h.sw.evaluate(() => chrome.runtime.onInstalled.dispatch({ reason: 'update', previousVersion: '2.0.0' }))
+    await p.waitForSelector('#dumbify-root[data-scheme="light"]')
+    assert.equal((await h.getSettings()).mode, 'light')
+  })
+
+  test('installing reloads the YouTube tabs already open; an update leaves them alone', async () => {
+    const p = await h.youtube('/')
+    await p.evaluate(() => { window.__sameDocument = true })
+    const install = (reason) => h.sw.evaluate((r) => chrome.runtime.onInstalled.dispatch({ reason: r }), reason)
+    await install('update')
+    await p.waitForTimeout(400)
+    assert.equal(await p.evaluate(() => window.__sameDocument), true)
+    await install('install')
+    await p.waitForFunction(() => !window.__sameDocument)
+    await p.waitForSelector('#dumbify-root .df-item-row')
   })
 
   test('a popped-out player is left to YouTube', async () => {

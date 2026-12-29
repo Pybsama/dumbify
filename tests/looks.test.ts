@@ -21,8 +21,9 @@ test('every look is made of things that exist', () => {
 })
 
 test('applying a look sets all of it, and the settings then match it', () => {
+  const light = { ...DEFAULT_SETTINGS, mode: 'light' as const }
   for (const look of LOOKS) {
-    const s = applySettingsPatch(DEFAULT_SETTINGS, lookPatch(look, DEFAULT_SETTINGS))
+    const s = applySettingsPatch(light, lookPatch(look, light))
     assert.ok(matchesLook(s, look), `${look.id} survives normalising`)
     assert.equal(s.mode, look.mode)
     for (const other of LOOKS) {

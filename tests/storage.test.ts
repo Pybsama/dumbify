@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fakeChrome, type FakeChrome } from './helpers/fake-chrome.ts'
 import {
   SETTINGS_KEY, UPLOADS_KEY, addUpload, completeUploads, deleteUpload, getSettings, getUploads,
-  getWallpaper, migrateStorage, onSettingsChange, onUploadChange, onUploadsChange, replaceSettings,
+  getWallpaper, keepLightMode, migrateStorage, onSettingsChange, onUploadChange, onUploadsChange, replaceSettings,
   resetSettings, setSettings, uploadKey,
 } from '../src/core/storage.ts'
 import { DEFAULT_SETTINGS, LEGACY_UPLOAD_ID } from '../src/core/settings.ts'
@@ -126,6 +126,25 @@ test('the legacy image is readable even before anything has migrated it', async 
   const s = await getSettings()
   const wall = await getWallpaper(s.wallpaper)
   assert.equal(wall?.dataUrl, LEGACY_IMAGE)
+})
+
+test('new installs follow the system; an older one that never changed a setting stays light', async () => {
+  assert.equal((await getSettings()).mode, 'auto')
+  await keepLightMode()
+  assert.equal((await getSettings()).mode, 'light')
+})
+
+test('settings from before there was a mode stay light', async () => {
+  chrome.data.set('dumbify:settings', { fontSize: 24 })
+  await migrateStorage()
+  assert.equal((await getSettings()).mode, 'light')
+  assert.equal((await getSettings()).fontSize, 24)
+})
+
+test('keepLightMode leaves stored settings alone', async () => {
+  await setSettings({ mode: 'dark' })
+  await keepLightMode()
+  assert.equal((await getSettings()).mode, 'dark')
 })
 
 test('migrateStorage is idempotent', async () => {
