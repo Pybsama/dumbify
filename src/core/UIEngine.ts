@@ -301,6 +301,11 @@ export function renderNotFound(detail?: string) {
 // useful without a session. The wallpaper stays - it is the reader's, not YouTube's.
 export function renderSignedOut() {
   layout.remove()
+  // The player is hidden, not gone: no sound with nothing on screen to stop it. A video
+  // wallpaper may play on.
+  const pause = (v: EventTarget | null) => { if (v instanceof HTMLVideoElement && !root.contains(v)) v.pause() }
+  document.querySelectorAll('video').forEach(pause)
+  document.addEventListener('play', (e) => pause(e.target), true)
   root.appendChild(h('div', { class: 'df-signin' },
     h('div', { class: 'df-page-icon' }, icon('user')),
     h('p', { class: 'df-signin-msg', text: 'Sign in to YouTube to use Dumbify.' }),
@@ -309,5 +314,6 @@ export function renderSignedOut() {
       class: 'df-btn df-btn-primary',
       href: `https://accounts.google.com/ServiceLogin?service=youtube&continue=${encodeURIComponent(location.href)}`,
     }, 'Sign in'),
+    h('button', { class: 'df-btn', type: 'button', onclick: useNormalYouTube }, 'Use normal YouTube'),
   ))
 }

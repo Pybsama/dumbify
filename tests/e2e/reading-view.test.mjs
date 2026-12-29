@@ -518,6 +518,29 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('#df-feed > .df-item-row').count(), 18)
   })
 
+  test('signed out: a hidden video never plays, and normal YouTube is one click away', async () => {
+    const p = await h.context.newPage()
+    await p.route('**/watch?*', (r) => r.fulfill({
+      contentType: 'text/html', body: watchPage().replace('"LOGGED_IN":true', '"LOGGED_IN":false'),
+    }))
+    await p.goto('https://www.youtube.com/watch?v=vid00000000')
+    await p.waitForSelector('.df-signin')
+    const paused = await p.evaluate(async () => {
+      const c = document.createElement('canvas')
+      c.getContext('2d')
+      const v = document.querySelector('video')
+      v.muted = true
+      v.srcObject = c.captureStream(5)
+      v.play().catch(() => {})
+      await new Promise((r) => setTimeout(r, 300))
+      return v.paused
+    })
+    assert.equal(paused, true)
+    await p.click('.df-signin button')
+    await p.waitForSelector('.df-return')
+    assert.equal(await p.locator('.df-signin').count(), 0)
+  })
+
   test('a popped-out player is left to YouTube', async () => {
     // Pop-out extensions open /embed/<id> in a window of its own; the reading view took
     // it over and sent it to the home page (#68).
