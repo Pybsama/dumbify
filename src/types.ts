@@ -7,6 +7,8 @@ export interface Video {
   views: string
   published: string
   duration: string
+  /** How much of it has been watched, in percent. */
+  progress?: number
   live: boolean
   /** Scheduled, and not started yet. */
   upcoming?: boolean

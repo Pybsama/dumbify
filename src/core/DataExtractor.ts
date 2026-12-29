@@ -160,6 +160,8 @@ export function vidFromRenderer(r: any): Video | null {
     duration: r.lengthText?.simpleText ?? overlayDur ?? '',
     live: !!r.badges?.some((b: any) => b?.metadataBadgeRenderer?.style === 'BADGE_STYLE_TYPE_LIVE_NOW'),
     upcoming: !!startTime,
+    progress: r.thumbnailOverlays?.find((o: any) => o?.thumbnailOverlayResumePlaybackRenderer)
+      ?.thumbnailOverlayResumePlaybackRenderer.percentDurationWatched,
   }
 }
 
@@ -521,8 +523,10 @@ export function vidFromLockup(lockup: any): Video | null {
       ?.onTap?.innertubeCommand?.browseEndpoint?.browseId ?? ''
   }
 
-  const badges = (lockup.contentImage?.thumbnailViewModel?.overlays ?? [])
-    .flatMap((o: any) => o?.thumbnailBottomOverlayViewModel?.badges ?? [])
+  const overlays = (lockup.contentImage?.thumbnailViewModel?.overlays ?? [])
+    .map((o: any) => o?.thumbnailBottomOverlayViewModel)
+  const badges = overlays
+    .flatMap((o: any) => o?.badges ?? [])
     .map((b: any) => b?.thumbnailBadgeViewModel)
   const live = badges.some((b: any) => b?.badgeStyle === 'THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE')
 
@@ -560,6 +564,7 @@ export function vidFromLockup(lockup: any): Video | null {
     duration,
     live,
     upcoming,
+    progress: overlays.find((o: any) => o?.progressBar)?.progressBar.thumbnailOverlayProgressBarViewModel?.startPercent,
   }
 }
 

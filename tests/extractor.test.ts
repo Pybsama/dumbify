@@ -295,6 +295,13 @@ test('vidFromLockup: a scheduled stream has a start time, and people waiting are
   assert.deepEqual([german.upcoming, german.views, german.published], [true, '74 warten', 'Geplant für: 29.12.26, 03:00'])
 })
 
+test('how much was watched comes from the bar on the thumbnail', () => {
+  const bar = { progressBar: { thumbnailOverlayProgressBarViewModel: { startPercent: 40 } } }
+  assert.equal(lockup([], [{ thumbnailBottomOverlayViewModel: bar }]).progress, 40)
+  const overlay = { thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: 100 } }
+  assert.equal(vidFromRenderer({ videoId: 'x', thumbnailOverlays: [overlay] })?.progress, 100)
+})
+
 // ---- reel shelves: every item flagged short, so /history can bundle them ----
 
 test('collectItemVideos: reel shelf items are flagged as shorts', () => {

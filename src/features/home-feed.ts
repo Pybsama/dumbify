@@ -174,18 +174,28 @@ function channelLabel(v: Video): HTMLElement {
   return el
 }
 
+function progressText({ progress, duration }: Video): string {
+  if (!progress) return ''
+  // The credits are not worth going back for.
+  if (progress >= 95) return 'Watched'
+  const minutes = duration.split(':').reduce((sum, part) => sum * 60 + Number(part), 0) / 60
+  return minutes ? `${Math.ceil(minutes * (1 - progress / 100))} min left` : 'Partly watched'
+}
+
 function renderVideo(v: Video): HTMLElement {
   const row = h('a', { class: 'df-item-row' })
   linkTo(row, v.url)
 
   const title = h('span', { class: 'df-item-title', text: v.title })
 
-  // Fixed order - channel, views, date - and absent fields simply not rendered, so the
+  // Fixed order - channel, views, date, progress - and absent fields simply not rendered, so the
   // separators (drawn in CSS) never leave a gap or a stray dot.
   const meta = h('span', { class: 'df-item-meta' })
   if (v.channel) meta.appendChild(channelLabel(v))
   if (v.views) meta.appendChild(h('span', { class: 'df-item-views', text: v.views }))
   if (v.published) meta.appendChild(h('span', { class: 'df-item-date', text: v.published }))
+  const progress = progressText(v)
+  if (progress) meta.appendChild(h('span', { class: 'df-item-progress', text: progress }))
 
   row.append(
     h('span', { class: 'df-item-number', 'aria-hidden': 'true' }),

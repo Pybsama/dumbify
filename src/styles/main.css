@@ -1270,7 +1270,10 @@ video.df-wall {
    re-flows every row already on the page with no re-render. */
 #dumbify-root:not([data-hide~="channel"]) .df-item-channel ~ .df-item-views::before,
 #dumbify-root:not([data-hide~="channel"]) .df-item-channel ~ .df-item-date::before,
-#dumbify-root:not([data-hide~="views"]) .df-item-views ~ .df-item-date::before {
+#dumbify-root:not([data-hide~="views"]) .df-item-views ~ .df-item-date::before,
+#dumbify-root:not([data-hide~="channel"]) .df-item-channel ~ .df-item-progress::before,
+#dumbify-root:not([data-hide~="views"]) .df-item-views ~ .df-item-progress::before,
+#dumbify-root:not([data-hide~="date"]) .df-item-date ~ .df-item-progress::before {
   content: '·';
   margin: 0 0.45em;
   color: var(--df-text-3);
@@ -1307,7 +1310,8 @@ video.df-wall {
 
   #dumbify-root:is([data-layout="list"], [data-layout="table"]):not([data-hide~="channel"]) .df-item-channel ~ .df-item-views::before,
   #dumbify-root:is([data-layout="list"], [data-layout="table"])[data-hide~="views"] .df-item-channel ~ .df-item-date::before,
-  #dumbify-root:is([data-layout="list"], [data-layout="table"]) .df-item-channel + .df-item-date::before {
+  #dumbify-root:is([data-layout="list"], [data-layout="table"]) .df-item-channel + .df-item-date::before,
+  #dumbify-root:is([data-layout="list"], [data-layout="table"])[data-hide~="views"][data-hide~="date"] .df-item-channel ~ .df-item-progress::before {
     content: none;
   }
 }
@@ -1499,7 +1503,8 @@ video.df-wall {
 
 #dumbify-root[data-layout="cards"]:not([data-hide~="channel"]) .df-item-channel ~ .df-item-views::before,
 #dumbify-root[data-layout="cards"][data-hide~="views"] .df-item-channel ~ .df-item-date::before,
-#dumbify-root[data-layout="cards"] .df-item-channel + .df-item-date::before {
+#dumbify-root[data-layout="cards"] .df-item-channel + .df-item-date::before,
+#dumbify-root[data-layout="cards"][data-hide~="views"][data-hide~="date"] .df-item-channel ~ .df-item-progress::before {
   content: none;
 }
 
@@ -1597,8 +1602,11 @@ video.df-wall {
   #dumbify-root[data-layout="table"] .df-item-views { grid-column: 4; }
   #dumbify-root[data-layout="table"] .df-item-date { grid-column: 5; }
   #dumbify-root[data-layout="table"] .df-item-count { grid-column: 3 / 6; }
+  /* The table has no small line, so this goes under the title. */
+  #dumbify-root[data-layout="table"] .df-item-progress { grid-area: 2 / 2; }
   #dumbify-root[data-layout="table"] .df-item-duration,
   #dumbify-root[data-layout="table"] .df-shorts-arrow {
+    grid-row: 1;
     grid-column: 6;
     justify-self: end;
   }

@@ -477,6 +477,22 @@ describe('reading view', { skip }, () => {
     }
   })
 
+  test('a row says how much of the video is left, or that it was watched', async () => {
+    const videos = published(['2h ago', '3h ago', '4h ago']).map((v, i) => ({ ...v, duration: '1:00:00', progress: [100, 75, 0][i] }))
+    const p = await subscriptions(videos)
+    const metas = await p.locator('.df-item-meta').allInnerTexts()
+    assert.match(metas[0], /2h ago\s*Watched$/)
+    assert.match(metas[1], /3h ago\s*15 min left$/)
+    assert.match(metas[2], /4h ago$/)
+    // In the table it goes under the title, and the length keeps its place.
+    await h.patchSettings({ layout: 'table' })
+    await p.waitForSelector('#dumbify-root[data-layout="table"]')
+    const row = p.locator('.df-item-row').first()
+    const top = (sel) => row.locator(sel).evaluate((el) => el.getBoundingClientRect().top)
+    assert.ok(await top('.df-item-progress') > await top('.df-item-title'))
+    assert.ok(await top('.df-item-duration') < await top('.df-item-progress'))
+  })
+
   test('history groups by day, counts each day, and bundles Shorts without numbering them', async () => {
     const p = await h.youtube('/feed/history')
     await p.waitForSelector('.df-date-group')
