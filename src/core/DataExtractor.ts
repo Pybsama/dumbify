@@ -883,6 +883,8 @@ export async function fetchSavePlaylists(videoId: string): Promise<SavePlaylist[
     videoIds: [videoId],
     excludeWatchLater: false,
   })
+  // A failed request is not a list to guess from: that showed every playlist as unticked.
+  if (!data) return null
   const out = addToOptions(data)
   if (out.length) return out
 
@@ -890,7 +892,7 @@ export async function fetchSavePlaylists(videoId: string): Promise<SavePlaylist[
   // ponytail: the feed carries no saved-state, so the fallback picker shows every row
   // unchecked. Good enough to still save; drop it if get_add_to_playlist stays stable.
   const feed = await fetchUserPlaylists()
-  if (!feed?.length) return data && feed ? [] : null
+  if (!feed?.length) return feed && []
   return [
     { id: 'WL', title: 'Watch later', saved: false },
     ...feed.map((p) => ({ id: p.id, title: p.title, saved: false })),
@@ -1080,7 +1082,6 @@ export interface CommentItem {
   text: string
   likesLiked: string
   likesNotliked: string
-  commentId: string | null
   stateKey: string | null
   liked: boolean
   likeAction: string | null
@@ -1099,7 +1100,7 @@ export interface CommentItem {
 export function localComment(author: string, text: string): CommentItem {
   return {
     author, time: 'now', text, likesLiked: '', likesNotliked: '',
-    commentId: null, stateKey: null, liked: false, likeAction: null, unlikeAction: null,
+    stateKey: null, liked: false, likeAction: null, unlikeAction: null,
     replyParams: null, replyCount: 0, repliesToken: null, signedOut: false, justPosted: true,
   }
 }
@@ -1204,7 +1205,7 @@ function commentItemFromThread(
   if (legacy) {
     const base = parseCommentRenderer(legacy)
     if (!base) return null
-    return { ...localComment('', ''), ...base, commentId: legacy.commentId ?? null, repliesToken, justPosted: false }
+    return { ...localComment('', ''), ...base, repliesToken, justPosted: false }
   }
 
   let vm = t?.commentViewModel
@@ -1214,14 +1215,12 @@ function commentItemFromThread(
   const base = payload ? parseCommentEntity(payload) : null
   if (!base) return null
 
-  const commentId = payload?.properties?.commentId ?? vm?.commentId ?? null
   const stateKey = vm?.toolbarStateKey ?? payload?.properties?.toolbarStateKey ?? null
   const state = stateKey ? stateEntities.get(stateKey) : null
   const surface = surfaceEntities.get(vm?.toolbarSurfaceKey)
 
   return {
     ...base,
-    commentId,
     stateKey,
     liked: state?.likeState === 'TOOLBAR_LIKE_STATE_LIKED',
     likeAction: commandFromSurface(surface, 'likeCommand'),

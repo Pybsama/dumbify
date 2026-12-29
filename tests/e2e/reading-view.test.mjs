@@ -680,6 +680,8 @@ describe('reading view', { skip }, () => {
     // Screen readers skip a status that arrives together with its text.
     assert.equal(await p.locator('#dumbify-root > [role="status"]').count(), 1)
     await p.getByRole('button', { name: 'Unsubscribe from Workshop Notes' }).click()
+    await p.locator('.df-toast', { hasText: 'Unsubscribed from Workshop Notes' }).waitFor({ timeout: 5000 })
+    assert.equal(await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Subscribe to Workshop Notes')
     await p.locator('.df-toast', { hasText: 'Unsubscribed from Workshop Notes' }).getByRole('button', { name: 'Undo' }).click({ timeout: 5000 })
     await p.getByRole('button', { name: 'Unsubscribe from Workshop Notes' }).waitFor()
     await h.until(() => calls.length === 2, { what: 'both requests' })
@@ -1628,8 +1630,15 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     await more.click()
     await p.getByRole('button', { name: 'Couldn’t load more. Try again' }).waitFor({ timeout: 5000 })
     up = true
-    await more.click()
+    const scrolled = () => p.locator('.df-playlist-panel').evaluate((el) => el.scrollTop)
+    const before = await scrolled()
+    assert.ok(before > 0)
+    await more.focus()
+    await p.keyboard.press('Enter')
     await h.until(async () => (await p.locator('.df-playlist-item').count()) === 70, { what: 'the next videos' })
+    await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    assert.ok(await scrolled() >= before, 'stays at the new videos')
+    assert.match(await p.evaluate(() => document.activeElement.textContent), /^181/)
     assert.equal(await p.locator('.df-playlist-item-num').last().textContent(), '200')
     assert.equal(await more.count(), 0)
   })
@@ -1701,6 +1710,34 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     await p.locator('.df-save-picker').getByRole('button', { name: 'Try again' }).click()
     await p.locator('.df-save-row', { hasText: 'Woodwork' }).waitFor()
     assert.ok(await p.locator('.df-save-row').first().evaluate((el) => el === document.activeElement))
+  })
+
+  test('the Save menu does not guess what is saved when YouTube fails to say', async () => {
+    const p = await watch()
+    const data = { contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { selected: true, content: { gridRenderer: { items: [
+      { gridPlaylistRenderer: { playlistId: 'PL1', title: { simpleText: 'Woodwork' } } }] } } } }] } } }
+    await p.route('**/feed/playlists?df=*', (r) => r.fulfill({ contentType: 'text/html', body: `<script>var ytInitialData = ${JSON.stringify(data)};</script>` }))
+    await saveButton(p).click()
+    await p.locator('.df-save-picker', { hasText: /Woodwork|Couldn/ }).waitFor({ timeout: 5000 })
+    assert.equal(await p.locator('.df-save-row', { hasText: 'Woodwork' }).count(), 0)
+  })
+
+  test('ticking or making a playlist keeps the keyboard in the Save menu', async () => {
+    const p = await watch({}, { api: (endpoint) => saveApi(endpoint)
+      || (endpoint === 'browse/edit_playlist' && { status: 'STATUS_SUCCEEDED' }) || (endpoint === 'playlist/create' && { playlistId: 'PLnew' }) })
+    await saveButton(p).click()
+    await p.route('**/browse/edit_playlist**', async (r) => { await p.waitForTimeout(100); await r.fallback() })
+    const focused = () => p.evaluate(() => document.activeElement.closest('.df-save-row')?.textContent ?? 'nothing')
+    const row = p.locator('.df-save-row', { hasText: 'Woodwork' })
+    await row.focus()
+    await p.keyboard.press('Enter')
+    await h.until(async () => (await row.getAttribute('aria-checked')) === 'true' && await row.isEnabled(), { what: 'the tick' })
+    assert.match(await focused(), /Woodwork/)
+    await p.locator('.df-save-create-open').click()
+    await p.keyboard.type('Boats')
+    await p.keyboard.press('Enter')
+    await p.locator('.df-save-row', { hasText: 'Boats' }).waitFor()
+    assert.match(await focused(), /Boats/)
   })
 
   test('the Save button keeps its label, and a failed save is said in words', async () => {

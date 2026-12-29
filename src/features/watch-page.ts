@@ -25,7 +25,7 @@ import {
   type SavePlaylist,
 } from '../core/DataExtractor'
 import { linkTo } from '../core/PageManager'
-import { h, avatar, linkText } from '../ui/dom'
+import { h, avatar, enable, linkText } from '../ui/dom'
 import { UI_LOCALE, shortcutLabel } from '../ui/routes'
 import { icon } from '../ui/icons'
 import { setCrumbs } from './shell'
@@ -313,7 +313,7 @@ function renderSaveRow(p: SavePlaylist, videoId: string): HTMLElement {
       paint()
       showToast(`Couldn’t ${next ? 'save to' : 'remove from'} ${p.title}`)
     }
-    row.disabled = false
+    enable(row)
   }
   return row
 }
@@ -368,8 +368,9 @@ function renderCreateFooter(panel: HTMLElement, videoId: string): HTMLElement {
         return
       }
 
-      panel.insertBefore(renderSaveRow(made, videoId), footer)
-      footer.replaceWith(renderCreateFooter(panel, videoId))
+      const row = renderSaveRow(made, videoId)
+      footer.replaceWith(row, renderCreateFooter(panel, videoId))
+      row.focus()
     }
   }
 
@@ -657,9 +658,7 @@ async function handleCommentLike(c: CommentItem, btn: HTMLButtonElement) {
   }
   btn.disabled = true
   const result = await performCommentAction(action, c.stateKey)
-  btn.disabled = false
-  // Disabling a button drops the focus it had.
-  if (document.activeElement === document.body) btn.focus({ preventScroll: true })
+  enable(btn)
   if (!result.ok) {
     showCommentNotice(btn, 'Couldn’t update that like')
     return
@@ -899,7 +898,7 @@ function renderPlaylistStep(label: string, video: Video | undefined): HTMLElemen
   return link
 }
 
-function renderPlaylistPanel() {
+function drawPlaylist() {
   if (!playlistPanel) return
   playlistPanel.replaceChildren()
 
@@ -927,7 +926,7 @@ function renderPlaylistPanel() {
       loadMore.textContent = 'Loading…'
       const result = await fetchMorePlaylist(playlistToken)
       if (!result) {
-        loadMore.disabled = false
+        enable(loadMore)
         loadMore.textContent = 'Couldn’t load more. Try again'
         return
       }
@@ -937,13 +936,23 @@ function renderPlaylistPanel() {
         loadMore.remove()
         return
       }
+      if (!playlistPanel) return
+      const { scrollTop } = playlistPanel
+      const next = playlistVideos.length
+      const pressed = document.activeElement === document.body
       playlistVideos = [...playlistVideos, ...result.videos]
       playlistToken = result.token
-      renderPlaylistPanel()
+      drawPlaylist()
+      playlistPanel.scrollTop = scrollTop
+      // On to the first new one: the button is now below them all, or gone.
+      if (pressed) playlistPanel.querySelectorAll<HTMLElement>('.df-playlist-item')[next]?.focus({ preventScroll: true })
     }
     playlistPanel.appendChild(loadMore)
   }
+}
 
+function renderPlaylistPanel() {
+  drawPlaylist()
   // Scroll to current item, inside the panel only - scrollIntoView would drag the whole
   // page along with it.
   requestAnimationFrame(() => {

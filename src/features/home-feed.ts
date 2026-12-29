@@ -6,7 +6,7 @@ import { dropPrefetched } from '../core/page-weight'
 import { savedList, saveList, type SavedList } from '../core/last-list'
 import { navigateTo, linkTo } from '../core/PageManager'
 import { wantsNewTab } from '../core/links'
-import { h, avatar } from '../ui/dom'
+import { h, avatar, enable } from '../ui/dom'
 import { UI_LOCALE } from '../ui/routes'
 import { icon, svg, type IconName } from '../ui/icons'
 import { setCrumbs } from './shell'
@@ -330,7 +330,7 @@ async function handleSubscribeClick(btn: HTMLButtonElement, ch: Channel) {
   btn.disabled = true
   setSubUi(btn, want, ch.name)
   const ok = !!params && await setChannelSubscription(ch.id, want, params)
-  btn.disabled = false
+  enable(btn)
   if (ok) {
     dropPrefetched()
     ch.subscribed = want

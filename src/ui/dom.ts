@@ -98,6 +98,12 @@ export function switchButton(label: string, checked: boolean, onToggle: (next: b
   return btn
 }
 
+/** Turning a button off drops the focus it had. This gives it back, unless the reader has moved on. */
+export function enable(btn: HTMLButtonElement) {
+  btn.disabled = false
+  if (document.activeElement === document.body) btn.focus({ preventScroll: true })
+}
+
 export function setSwitch(btn: Element, on: boolean) {
   btn.setAttribute('aria-checked', String(on))
 }
