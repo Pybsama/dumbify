@@ -1,4 +1,4 @@
-# Microsoft Edge Add-ons listing: Dumbify 2.0.0
+# Microsoft Edge Add-ons listing: Dumbify 2.1.0
 
 Paste-ready answers for each Partner Center page, in the order Partner Center asks for them.
 Everything here avoids naming other browsers (Edge policy 1.1.2), and the privacy policy is
@@ -10,7 +10,7 @@ Publisher display name: max 50 characters.
 
 ## 1. Package
 
-Upload `dumbify-edge-2.0.0.zip` (repo root). It is the Chromium build with:
+Upload `dumbify-edge-2.1.0.zip` (repo root). It is the Chromium build with:
 - the name `Dumbify - Text-based YouTube, no thumbnails` (43 chars; Edge Add-ons allows 45),
 - "Rate Dumbify" pointing at Edge Add-ons when running in Edge (`src/ui/rate.ts`).
 
@@ -55,27 +55,29 @@ privacy tab.
 
 ## 5. Store listing (English)
 
-**Description** (paste as-is; 1,563 characters, the minimum is 250):
+**Description** (paste as-is; 1,744 characters, the minimum is 250):
 
 ```
 Dumbify turns YouTube into a calm, text-first reading list. No thumbnails, no autoplay, no end-screen suggestions: just titles, channels, views and dates you can scan and pick from.
 
 It works across home, search, channel pages, subscriptions, history and watch later. And it is not a read-only mirror: you can still subscribe, like, save to playlists, comment and reply, all through YouTube itself with your signed-in session.
 
+You need to be signed in to YouTube to use the reading view. Dumbify's own interface is in English only.
+
 A CALMER WATCH PAGE
-Title, description and comments, and nothing that plays next. Choose Classic, Theater (wide video) or Split (comments and playlist beside the video).
+Title, description and comments. Nothing plays next on its own, except the next video in a playlist. Choose Classic, Theater (wide video) or Split (comments and playlist beside the video).
 
 MAKE IT YOURS
 • Six ready-made looks to start from: Paper, Library, Aurora, Terminal, Sunset and Notebook
 • 19 themes, 8 light and 11 dark, each tested for contrast, with Auto to follow your system
 • Feeds as a List, Cards or a dense Table, with your choice of page width, sidebar, corners and density
-• Sans, Serif or Mono type, text size from 12 to 32px, and line spacing
+• 12 fonts: Sans, Serif, Mono and nine system styles, with text size from 12 to 32px and line spacing
 • Accent colours: the theme's own, nine presets, any custom colour, or one taken from your wallpaper
 • Wallpapers: your own image, animated GIF or short video loop, or a built-in gradient, pattern or live wallpaper, under solid, frosted glass or clear panels
 • Quick controls in the toolbar, a live preview in settings, keyboard shortcuts, and settings backup
 
 PRIVATE BY DESIGN
-No account, no server, no analytics, no ads. Your settings stay on your device, and Dumbify only runs on youtube.com.
+No Dumbify account, no server, no analytics, no ads. Your settings stay on your device, and Dumbify only runs on youtube.com.
 
 FREE AND OPEN SOURCE
 Free forever, and open source under GPL-3.0: github.com/ednrb/dumbify
@@ -108,11 +110,11 @@ focus mode
 ## 6. Notes for certification
 
 ```
-No account or test credentials are needed.
+The reading view needs a signed-in YouTube account; any account works, and Dumbify has none of its own. Signed out, youtube.com shows a page that asks you to sign in.
 
-1. Open https://www.youtube.com (signed in or out). The page switches to Dumbify's text-first reading view: the home feed is a list of titles, channels and dates, with no thumbnails.
-2. Open any video. The watch page shows the video, title, description and comments, and nothing autoplays next.
-3. Click the Dumbify toolbar button: the switch turns Dumbify off and on, and the popup changes theme, accent, text size, font, layout (list, cards, table) and wallpaper.
+1. Sign in to YouTube and open https://www.youtube.com. The page switches to Dumbify's text-first reading view: the home feed is a list of titles, channels and dates, with no thumbnails.
+2. Open any video. The watch page shows the video, title, description and comments, and nothing autoplays next (a playlist still moves on to its next video).
+3. Click the Dumbify toolbar button: the switch turns Dumbify off and on, and the popup changes mode, theme, accent, text size, font and feed style (list, cards, table), and turns the wallpaper on or off.
 4. "All settings" opens the full settings page with a live preview.
 
 Dumbify runs only on youtube.com, has no backend, sends no data to the developer, and contains no remote code. The JavaScript is minified by the Vite build, not obfuscated; the full source is public at https://github.com/ednrb/dumbify.

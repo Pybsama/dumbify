@@ -3,7 +3,7 @@ import {
   legacyBackground, normalizeSettings, type DumbifySettings, type WallpaperRef,
 } from './settings.ts'
 import {
-  dataUrlBytes, isWallpaperRecord, mimeOfDataUrl, normalizeUploads, pruneUploads, refFromUpload,
+  dataUrlBytes, isWallpaperRecord, mimeOfDataUrl, normalizeUploads, refFromUpload,
   summarize, withUpload, type StillInfo, type UploadSummary, type WallpaperRecord,
 } from './wallpaper.ts'
 
@@ -77,23 +77,22 @@ const uploadsToChange = async () => normalizeUploads(await read(UPLOADS_KEY))
 
 /**
  * Files an upload in the gallery: the bytes first, then the list that names them, so
- * nothing ever lists bytes that are not there. Makes room by dropping the oldest uploads
- * not in `keep`, and returns them.
+ * nothing ever lists bytes that are not there. Deletes only the uploads in `replacing`,
+ * which the reader has agreed to.
  */
-async function storeUpload(record: WallpaperRecord, info: Partial<StillInfo> | null, keep: string[] = []): Promise<UploadSummary[]> {
+async function storeUpload(record: WallpaperRecord, info: Partial<StillInfo> | null, replacing: string[] = []): Promise<void> {
   const before = await uploadsToChange()
   await set(uploadKey(record.id), record)
-  const { kept, removed } = pruneUploads(withUpload(before, summarize(record, info)), new Set([record.id, ...keep]))
+  const gone = replacing.filter((id) => id !== record.id)
   try {
-    await set(UPLOADS_KEY, kept)
+    await set(UPLOADS_KEY, withUpload(before, summarize(record, info)).filter((u) => !gone.includes(u.id)))
   } catch (err) {
     // Bytes no list names could never be seen or deleted again - unless the old list
     // already names them.
     if (!before.some((u) => u.id === record.id)) await remove(uploadKey(record.id)).catch(() => {})
     throw err
   }
-  for (const u of removed) await remove(uploadKey(u.id)).catch(() => {})
-  return removed
+  for (const id of gone) await remove(uploadKey(id)).catch(() => {})
 }
 
 function legacyRecord(bg: string): WallpaperRecord {
@@ -117,10 +116,6 @@ async function settingsToChange(): Promise<DumbifySettings> {
   const raw = await read(SETTINGS_KEY)
   await migrateLegacyWallpaper(raw)
   return normalizeSettings(raw)
-}
-
-function inUse(s: DumbifySettings): string[] {
-  return s.wallpaper.source === 'upload' ? [s.wallpaper.uploadId] : []
 }
 
 export async function getSettings(): Promise<DumbifySettings> {
@@ -160,16 +155,17 @@ export function resetSettings(): Promise<DumbifySettings> {
 }
 
 /**
- * Replaces the settings with an imported backup, adding its wallpaper to the gallery.
+ * Replaces the settings with an imported backup, adding its wallpaper to the gallery in
+ * place of the uploads in `replacing`.
  * Like a reset, it leaves the on/off switch as it is: a backup made while Dumbify was
  * switched off should not switch it off here.
  */
-export function replaceSettings(settings: DumbifySettings, wallpaper: WallpaperRecord | null): Promise<DumbifySettings> {
+export function replaceSettings(settings: DumbifySettings, wallpaper: WallpaperRecord | null, replacing: string[] = []): Promise<DumbifySettings> {
   return enqueue(async () => {
     const current = await settingsToChange()
     const next = { ...settings, enabled: current.enabled }
     if (wallpaper) {
-      await storeUpload(wallpaper, { average: next.wallpaper.average, vibrant: next.wallpaper.vibrant }, inUse(current))
+      await storeUpload(wallpaper, { average: next.wallpaper.average, vibrant: next.wallpaper.vibrant }, replacing)
     }
     await set(SETTINGS_KEY, next)
     return next
@@ -194,21 +190,22 @@ export async function getWallpaper(ref: WallpaperRef): Promise<WallpaperRecord |
 /**
  * Adds an upload to the gallery - and, given `use`, makes it the wallpaper with those
  * settings alongside, after the bytes are safely stored: a reader who sees the new
- * settings must be able to find what they name.
+ * settings must be able to find what they name. The uploads in `replacing` are deleted.
  */
 export function addUpload(
   record: WallpaperRecord,
   info: Partial<StillInfo> | null,
   use?: Partial<DumbifySettings>,
-): Promise<{ settings: DumbifySettings; removed: UploadSummary[] }> {
+  replacing: string[] = [],
+): Promise<DumbifySettings> {
   return enqueue(async () => {
     let settings = await settingsToChange()
-    const removed = await storeUpload(record, info, use ? [] : inUse(settings))
+    await storeUpload(record, info, replacing)
     if (use) {
       settings = applySettingsPatch(settings, { ...use, wallpaper: refFromUpload(summarize(record, info)) })
       await set(SETTINGS_KEY, settings)
     }
-    return { settings, removed }
+    return settings
   })
 }
 

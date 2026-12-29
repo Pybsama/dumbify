@@ -474,7 +474,7 @@ p {
 
 .facts-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 10px;
   margin: 26px 0 0;
   padding: 0;

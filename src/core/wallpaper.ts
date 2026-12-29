@@ -67,7 +67,9 @@ export function sniffMime(bytes: Uint8Array): string | null {
   if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'video/webm'
   if (ascii(bytes, 4, 4) === 'ftyp') {
     const brand = ascii(bytes, 8, 4)
-    if (brand === 'avif' || brand === 'avis') return 'image/avif'
+    // An AVIF can lead with the generic brand HEIC photos use, and list its own after it.
+    if (/avi[fs]/.test(ascii(bytes, 8, Math.min(u32be(bytes, 0), 64) - 8))) return 'image/avif'
+    if (/^(he[iv][cmsx]|m[is]f1)$/.test(brand)) return 'image/heic'
     if (brand === 'qt  ') return 'video/quicktime'
     return 'video/mp4'
   }
@@ -160,6 +162,9 @@ export function classifyUpload(bytes: Uint8Array, declaredType: string, size: nu
   }
   if (!mime.startsWith('image/')) {
     return { error: 'That file isn’t an image or a video Dumbify can use. Try a JPG, PNG, WebP, GIF, MP4 or WebM.' }
+  }
+  if (mime === 'image/heic' || mime === 'image/heif') {
+    return { error: 'HEIC photos can’t be used here. Save it as a JPG first.' }
   }
   if (mime === 'image/svg+xml') {
     return { error: 'SVG files can’t be used as wallpapers. Try a PNG or JPG instead.' }
@@ -268,7 +273,7 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 
 // ---- The gallery of uploads ----
 
-/** Uploads kept at once. A new one past this makes room by dropping the oldest. */
+/** Uploads kept at once. Past this the settings page asks to replace the oldest; storage never decides that. */
 export const MAX_UPLOADS = 6
 /** A thumbnail is a few KB; anything this big is not one. */
 const MAX_THUMB_CHARS = 150_000
@@ -366,18 +371,15 @@ export function withUpload(list: UploadSummary[], upload: UploadSummary): Upload
   return [upload, ...list.filter((u) => u.id !== upload.id)]
 }
 
-/**
- * Trims a list to MAX_UPLOADS by dropping the oldest entries - never one in `keep`, such
- * as the wallpaper in use.
- */
-export function pruneUploads(list: UploadSummary[], keep: ReadonlySet<string>): { kept: UploadSummary[]; removed: UploadSummary[] } {
-  const kept = [...list]
-  const removed: UploadSummary[] = []
-  for (let i = kept.length - 1; i >= 0 && kept.length > MAX_UPLOADS; i--) {
-    if (keep.has(kept[i].id)) continue
-    removed.push(...kept.splice(i, 1))
-  }
-  return { kept, removed }
+/** The uploads that have to go for one with this id to fit: the oldest first, usually one or none. */
+export function uploadsToReplace(list: UploadSummary[], id: string): UploadSummary[] {
+  return list.filter((u) => u.id !== id).slice(MAX_UPLOADS - 1).reverse()
+}
+
+/** Names what will be deleted to make room, for the question asked before it happens. */
+export function replaceWarning(going: UploadSummary[]): string {
+  const names = going.map((u) => `“${u.name || 'Untitled'}”`).join(' and ')
+  return `Dumbify keeps ${MAX_UPLOADS} uploads, so your oldest, ${names}, will be deleted to make room.`
 }
 
 /** The settings' reference to an upload in the gallery. */

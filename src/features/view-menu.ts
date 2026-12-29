@@ -55,8 +55,8 @@ function row(labelIcon: IconName, label: string, control: HTMLElement): HTMLElem
 function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
   const menu = h('div', { class: 'df-menu', role: 'dialog', 'aria-label': 'View options' })
 
-  // Style: the three bundled faces, as Notion's "Ag" tiles.
-  menu.appendChild(h('div', { class: 'df-menu-label', text: 'Style' }))
+  // Font: the three bundled faces, as Notion's "Ag" tiles.
+  menu.appendChild(h('div', { class: 'df-menu-label', text: 'Font' }))
   const tiles = h('div', { class: 'df-font-tiles', role: 'radiogroup', 'aria-label': 'Font' })
   const tileButtons = FONTS.filter((f) => f.featured).map((f) => {
     const ag = h('span', { class: 'df-font-tile-ag', text: 'Ag' })
@@ -95,34 +95,34 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
   larger.addEventListener('click', () => step(1))
   menu.appendChild(row('type', 'Text size', h('div', { class: 'df-stepper' }, smaller, value, larger)))
 
-  const layout = segmented<DumbifySettings['layout']>('Layout', [
+  const layout = segmented<DumbifySettings['layout']>('Feed style', [
     { value: 'list', label: 'List', icon: 'list' },
     { value: 'cards', label: 'Cards', icon: 'cards' },
     { value: 'table', label: 'Table', icon: 'table' },
   ], (v) => save({ layout: v }))
-  menu.appendChild(row('layout', 'Layout', layout.el))
+  menu.appendChild(row('layout', 'Feed style', layout.el))
 
-  const width = switchButton('Full width', false, (on) => save({ pageWidth: on ? 'full' : 'standard' }))
-  menu.appendChild(row('width', 'Full width', width))
+  const width = switchButton('Full page width', false, (on) => save({ pageWidth: on ? 'full' : 'standard' }))
+  menu.appendChild(row('width', 'Full page width', width))
 
   const sidebarSeg = segmented<DumbifySettings['sidebar']>('Sidebar', [
     { value: 'expanded', label: 'Full' },
     { value: 'rail', label: 'Icons' },
-    { value: 'hidden', label: 'Off' },
+    { value: 'hidden', label: 'Hidden' },
   ], (v) => save({ sidebar: v }))
   menu.appendChild(row('menu', 'Sidebar', sidebarSeg.el))
 
   menu.appendChild(h('div', { class: 'df-menu-sep' }))
 
-  const mode = segmented<DumbifySettings['mode']>('Appearance', [
+  const mode = segmented<DumbifySettings['mode']>('Mode', [
     { value: 'light', label: 'Light', icon: 'sun' },
     { value: 'dark', label: 'Dark', icon: 'moon' },
-    { value: 'auto', label: 'Match system', icon: 'monitor' },
+    { value: 'auto', label: 'Auto', icon: 'monitor' },
   ], (v) => save({ mode: v }))
-  menu.appendChild(row('palette', 'Appearance', mode.el))
+  menu.appendChild(row('palette', 'Mode', mode.el))
 
-  const wallSwitch = switchButton('Wallpaper', true, (on) => save({ wallpaperEnabled: on }))
-  const wallRow = row('image', 'Wallpaper', wallSwitch)
+  const wallSwitch = switchButton('Show wallpaper', true, (on) => save({ wallpaperEnabled: on }))
+  const wallRow = row('image', 'Show wallpaper', wallSwitch)
   menu.appendChild(wallRow)
 
   menu.appendChild(h('div', { class: 'df-menu-sep' }))

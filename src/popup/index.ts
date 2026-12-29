@@ -10,7 +10,7 @@ import { paintFromCache, themePage } from '../ui/page-theme'
 import { h } from '../ui/dom'
 import { brandMark, icon } from '../ui/icons'
 import { accentPicker, radios, segmented, showWhen, toggle } from '../ui/controls'
-import { RATE_URL } from '../ui/rate'
+import { ISSUES_URL, RATE_URL } from '../ui/rate'
 
 paintFromCache()
 
@@ -104,12 +104,12 @@ async function main() {
   const themeName = h('span', { class: 'pop-label-value' })
   store.subscribe((s) => { themeName.textContent = activeTheme(s).name })
   const body = h('div', { class: 'pop-body' },
-    h('div', { class: 'pop-row' }, label('palette', 'Appearance'), segmented(store, {
-      label: 'Appearance',
+    h('div', { class: 'pop-row' }, label('palette', 'Mode'), segmented(store, {
+      label: 'Mode',
       options: [
         { value: 'light', label: '', icon: 'sun', hint: 'Light' },
         { value: 'dark', label: '', icon: 'moon', hint: 'Dark' },
-        { value: 'auto', label: '', icon: 'monitor', hint: 'Match system' },
+        { value: 'auto', label: '', icon: 'monitor', hint: 'Auto' },
       ],
       get: (s) => s.mode,
       set: (v) => ({ mode: v }),
@@ -127,8 +127,8 @@ async function main() {
       get: (s) => s.font,
       set: (v) => ({ font: v }),
     })),
-    h('div', { class: 'pop-row' }, label('layout', 'Layout'), segmented(store, {
-      label: 'Layout',
+    h('div', { class: 'pop-row' }, label('layout', 'Feed style'), segmented(store, {
+      label: 'Feed style',
       options: [
         { value: 'list', label: '', icon: 'list', hint: 'List' },
         { value: 'cards', label: '', icon: 'cards', hint: 'Cards' },
@@ -152,6 +152,7 @@ async function main() {
 
   const footer = h('footer', { class: 'pop-footer' },
     h('button', { class: 'btn', type: 'button', onclick: () => openSettings() }, icon('sliders'), 'All settings'),
+    h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { chrome.tabs.create({ url: ISSUES_URL }); window.close() } }, 'Report a problem'),
     h('button', {
       class: 'btn btn-quiet', type: 'button', title: 'Rate Dumbify',
       onclick: () => { chrome.tabs.create({ url: RATE_URL }); window.close() },

@@ -252,7 +252,7 @@ body {
 .pop-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   padding: 10px 12px;
   border-top: 1px solid var(--df-border);
   background: var(--df-sidebar);
@@ -260,6 +260,7 @@ body {
 
 .pop-footer .btn {
   height: 30px;
+  padding: 0 6px;
 }
 
 .pop-footer .btn:first-child {
