@@ -142,7 +142,18 @@ export function migrateStorage(): Promise<void> {
     const raw = await read(SETTINGS_KEY)
     if (raw === null || (raw as { version?: unknown }).version !== undefined) return
     await migrateLegacyWallpaper(raw)
-    await set(SETTINGS_KEY, normalizeSettings(raw))
+    // The first versions had no mode: only light.
+    await set(SETTINGS_KEY, normalizeSettings({ mode: 'light', ...raw }))
+  })
+}
+
+/**
+ * Light was the default until 2.1. A reader from before who never changed a setting has
+ * none stored, and keeps the look they had.
+ */
+export function keepLightMode(): Promise<void> {
+  return enqueue(async () => {
+    if (await read(SETTINGS_KEY) === null) await set(SETTINGS_KEY, normalizeSettings({ mode: 'light' }))
   })
 }
 

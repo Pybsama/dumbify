@@ -111,6 +111,7 @@ describe('settings page', { skip }, () => {
   })
 
   test('a look applies in one click, is marked while it holds, and undoes', async () => {
+    await h.setSettings({ ...V2, mode: 'light' })
     const o = await h.options('#appearance')
     const paper = o.locator('.look', { hasText: 'Paper' })
     const terminal = o.locator('.look', { hasText: 'Terminal' })
@@ -441,7 +442,7 @@ describe('settings page', { skip }, () => {
     await o.locator('dialog.confirm .btn-danger-solid').click()
     await h.until(async () => (await settings())?.layout === 'list', { what: 'reset' })
     const s = await settings()
-    assert.equal(s.mode, 'light')
+    assert.equal(s.mode, 'auto')
     assert.equal(s.enabled, false)
     assert.deepEqual((await h.getUploads()).map((u) => u.id), ['up-kept'])
   })

@@ -122,7 +122,7 @@ export const DEFAULT_SETTINGS: DumbifySettings = {
   version: SETTINGS_VERSION,
   enabled: true,
 
-  mode: 'light',
+  mode: 'auto',
   lightTheme: DEFAULT_LIGHT_THEME,
   darkTheme: DEFAULT_DARK_THEME,
   accent: ACCENT_THEME,

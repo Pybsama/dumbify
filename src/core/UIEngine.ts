@@ -21,7 +21,7 @@ let layout: HTMLElement
 let wallpaper: WallpaperLayer | null = null
 
 let settings: DumbifySettings = DEFAULT_SETTINGS
-let appearance: Appearance = computeAppearance(DEFAULT_SETTINGS)
+let appearance: Appearance = computeAppearance(DEFAULT_SETTINGS, systemPrefersDark())
 let loaded = false
 const listeners = new Set<(s: DumbifySettings, a: Appearance) => void>()
 

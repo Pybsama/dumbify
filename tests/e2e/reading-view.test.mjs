@@ -625,6 +625,17 @@ describe('reading view', { skip }, () => {
     assert.equal(new URL(p.url()).pathname, '/hashtag/joinery')
   })
 
+  test('a new install is dark on a dark system; an update from 2.0 stays light', async () => {
+    await h.sw.evaluate(() => chrome.storage.local.clear())
+    const p = await h.context.newPage()
+    await p.emulateMedia({ colorScheme: 'dark' })
+    await p.goto('https://www.youtube.com/')
+    await p.waitForSelector('#dumbify-root[data-scheme="dark"]')
+    await h.sw.evaluate(() => chrome.runtime.onInstalled.dispatch({ reason: 'update', previousVersion: '2.0.0' }))
+    await p.waitForSelector('#dumbify-root[data-scheme="light"]')
+    assert.equal((await h.getSettings()).mode, 'light')
+  })
+
   test('installing reloads the YouTube tabs already open; an update leaves them alone', async () => {
     const p = await h.youtube('/')
     await p.evaluate(() => { window.__sameDocument = true })
