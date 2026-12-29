@@ -1017,11 +1017,20 @@ function renderPlaylistItem(video: Video, index: number, current: boolean): HTML
     ),
   )
   if (current) item.setAttribute('aria-current', 'true')
-  else {
-    const listParam = new URLSearchParams(location.search).get('list')
-    linkTo(item, listParam ? `/watch?v=${video.id}&list=${listParam}` : `/watch?v=${video.id}`)
-  }
+  else linkToPlaylistVideo(item, video)
   return item
+}
+
+function linkToPlaylistVideo(el: HTMLAnchorElement, video: Video) {
+  const listParam = new URLSearchParams(location.search).get('list')
+  linkTo(el, listParam ? `/watch?v=${video.id}&list=${listParam}` : `/watch?v=${video.id}`)
+}
+
+function renderPlaylistStep(label: string, video: Video | undefined): HTMLElement | null {
+  if (!video) return null
+  const link = h('a', { class: 'df-icon-btn', 'aria-label': label, title: label }, icon('chevron'))
+  linkToPlaylistVideo(link, video)
+  return link
 }
 
 function renderPlaylistPanel() {
@@ -1031,8 +1040,13 @@ function renderPlaylistPanel() {
   const currentVideoId = playlistCurrentId ?? new URLSearchParams(location.search).get('v')
   const position = playlistVideos.findIndex((v) => v.id === currentVideoId)
   const header = h('div', { class: 'df-playlist-header' }, icon('playlists'),
-    h('span', { text: playlistTitle || 'Playlist' }))
-  if (position >= 0) header.append(h('span', { class: 'df-group-count', text: `${playlistBefore + position + 1} / ${playlistTotal ?? `${playlistVideos.length}${playlistToken ? '+' : ''}`}` }))
+    h('span', { class: 'df-playlist-title', text: playlistTitle || 'Playlist' }))
+  if (position >= 0) {
+    header.append(h('span', { class: 'df-group-count', text: `${playlistBefore + position + 1} / ${playlistTotal ?? `${playlistVideos.length}${playlistToken ? '+' : ''}`}` }),
+      h('div', { class: 'df-playlist-steps' },
+        renderPlaylistStep('Previous video', playlistVideos[position - 1]),
+        renderPlaylistStep('Next video', playlistVideos[position + 1])))
+  }
   playlistPanel.appendChild(header)
 
   playlistVideos.forEach((v, i) => {

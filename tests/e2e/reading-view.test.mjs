@@ -794,4 +794,20 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
       await h.until(inside, { what: `the current video in view in ${watchLayout}`, timeout: 3000 })
     }
   })
+
+  test('Next and Previous sit in the playlist heading', async () => {
+    const videos = sampleVideos(3)
+    const steps = async (current) => {
+      const p = await watch({ panel: playlistPanel({ videos, current }) }, { list: 'PLe2e', video: videos[current] })
+      await p.locator('.df-playlist-item--current').waitFor()
+      return Promise.all(['Previous video', 'Next video'].map(async (name) => {
+        const link = p.locator('.df-playlist-header').getByRole('link', { name })
+        return (await link.count()) ? link.getAttribute('href') : null
+      }))
+    }
+    const to = (i) => `/watch?v=${videos[i].id}&list=PLe2e`
+    assert.deepEqual(await steps(0), [null, to(1)])
+    assert.deepEqual(await steps(1), [to(0), to(2)])
+    assert.deepEqual(await steps(2), [to(1), null])
+  })
 })

@@ -2274,6 +2274,25 @@ video.df-wall {
   color: var(--df-text-2);
 }
 
+.df-playlist-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.df-playlist-header .df-group-count,
+.df-playlist-steps {
+  flex: none;
+}
+
+.df-playlist-steps {
+  display: flex;
+  margin: -6px -8px -6px auto;
+}
+
+.df-playlist-steps [aria-label="Previous video"] .df-icon {
+  transform: scaleX(-1);
+}
+
 .df-playlist-item {
   text-decoration: none;
   display: flex;
