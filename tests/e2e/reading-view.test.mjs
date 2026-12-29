@@ -625,6 +625,27 @@ describe('reading view', { skip }, () => {
     await h.until(async () => await rows.count() === 60, { what: 'more of the latest videos' })
   })
 
+  test('channel: a page of Videos that fails does not stop Popular', async () => {
+    const all = sampleVideos(60)
+    const p = await h.context.newPage()
+    await p.route('**/channel/**', (r) => r.fulfill({ contentType: 'text/html', body: channelPage(all.slice(0, 30), { token: 'more-latest' }) }))
+    await p.route('**/youtubei/**', (r) => {
+      const { continuation } = r.request().postDataJSON()
+      if (continuation === 'more-latest') return r.fulfill({ status: 500 })
+      return r.fulfill({ json: continuation === 'popular' ? reloadedFeed(all.slice(0, 30), 'more') : feedContinuation(all.slice(30)) })
+    })
+    await p.goto(`https://www.youtube.com${CHANNEL}`)
+    const rows = p.locator('.df-item-row:not(.df-skeleton)')
+    const toEnd = () => p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await rows.nth(29).waitFor()
+    await toEnd()
+    await p.getByText('Couldn’t load more.').waitFor({ timeout: 5000 })
+    await p.getByRole('tab', { name: 'Popular' }).click()
+    await p.getByText('Couldn’t load more.').waitFor({ state: 'hidden', timeout: 5000 })
+    await toEnd()
+    await rows.nth(59).waitFor({ timeout: 5000 })
+  })
+
   for (const [why, chips] of [['has no chip', false], ['fails', true]]) {
     test(`channel: Popular sorts what is loaded when YouTube’s ${why}`, async () => {
       const p = await channel(CHANNEL, { chips })
