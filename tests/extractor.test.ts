@@ -95,6 +95,15 @@ test('parseCountText: abbreviations round-trip', () => {
   assert.equal(parseCountText('3M'), '3M')
 })
 
+test('parseCountText: a word is only a unit when all of it is (#99)', () => {
+  for (const [text, want] of [
+    ['15 Kommentare', '15'], ['15 komentarzy', '15'], ['482 megjegyzés', '482'],
+    ['1,2 mil comentarios', '1.2K'], ['1.2万', '12K'], ['1,2 M de commentaires', '1.2M'],
+    ['1.234 Kommentare', '1.2K'], ['1\u202f234 commentaires', '1.2K'], ['1,23,456 comments', '123K'],
+    ['1,2 Tsd. Kommentare', '1,2 Tsd.'], ['댓글 15개', '15'],
+  ]) assert.equal(parseCountText(text), want, text)
+})
+
 test('parseCountText: junk is empty', () => {
   assert.equal(parseCountText(''), '')
   assert.equal(parseCountText('no digits'), '')

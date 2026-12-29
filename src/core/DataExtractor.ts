@@ -1288,14 +1288,22 @@ function parseCommentRenderer(c: any): CommentEntityBase | null {
   }
 }
 
+const COUNT_UNITS: Record<string, number> = {
+  k: 1e3, mil: 1e3, thousand: 1e3, 'ألف': 1e3, '万': 1e4, '萬': 1e4, '만': 1e4, m: 1e6, million: 1e6, 'مليون': 1e6,
+}
+
+// shortcut: a whole number with an unknown unit and no full stop ("15 rb") reads as the bare
+// number; add the unit above when a language needs it.
 export function parseCountText(t: string): string {
-  const m = t.match(/([\d.,]+)\s*(ألف|مليون|thousand|million|k|m)?/i)
+  // The number, then the whole word after it, so the K of "Kommentare" is not "thousand".
+  const m = t.match(/(\d+(?:[.,\s]\d+)*)\s*([万萬만]|\p{L}*\.?)/u)
   if (!m) return ''
-  let n = parseFloat(m[1].replace(/,/g, ''))
-  if (isNaN(n)) return ''
-  const unit = (m[2] || '').toLowerCase()
-  if (unit === 'ألف' || unit === 'الف' || unit === 'thousand' || unit === 'k') n *= 1000
-  else if (unit === 'مليون' || unit === 'million' || unit === 'm') n *= 1000000
+  const grouped = /^\d{1,3}([.,\s]\d{2,3})*[.,\s]\d{3}$/.test(m[1])
+  let n = grouped ? Number(m[1].replace(/\D/g, '')) : parseFloat(m[1].replace(',', '.'))
+  const unit = COUNT_UNITS[m[2].toLowerCase()]
+  // An abbreviation we can't read ("1,2 Tsd.") stays as YouTube wrote it.
+  if (!unit && (m[2].endsWith('.') || !Number.isInteger(n))) return m[0].trim()
+  n *= unit ?? 1
   if (n >= 1000000) return `${(n / 1000000).toFixed(n < 10000000 ? 1 : 0).replace(/\.0$/, '')}M`
   if (n >= 1000) return `${(n / 1000).toFixed(n < 10000 ? 1 : 0).replace(/\.0$/, '')}K`
   return String(n)
