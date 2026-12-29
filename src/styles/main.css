@@ -2078,6 +2078,7 @@ video.df-wall {
   box-shadow: 0 4px 8px -2px var(--df-shadow), 0 16px 36px -8px var(--df-shadow);
   animation: df-pop 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
   text-shadow: none;
+  scroll-margin-bottom: 12px;
 }
 
 .df-save-picker-status {

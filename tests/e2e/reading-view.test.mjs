@@ -810,4 +810,23 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     assert.deepEqual(await steps(1), [to(0), to(2)])
     assert.deepEqual(await steps(2), [to(1), null])
   })
+
+  const SAVE_OPTIONS = { contents: ['Watch later', 'Woodwork', 'Trams'].map((title, i) => ({
+    playlistAddToOptionRenderer: { playlistId: `PL${i}`, title: { simpleText: title }, containsSelectedVideos: i ? 'NONE' : 'ALL' },
+  })) }
+  const saveApi = (endpoint) => endpoint === 'playlist/get_add_to_playlist' && SAVE_OPTIONS
+  const saveButton = (p) => p.locator('.df-watch-actions > button', { hasText: 'Save' })
+
+  test('the Save menu is in view when it opens on a laptop-sized screen', async () => {
+    const p = await watch({}, { api: saveApi })
+    // Until the player is in, the button sits higher up the page.
+    await p.waitForSelector('.df-native-player')
+    await h.until(() => saveButton(p).evaluate((el) => el.getBoundingClientRect().bottom > innerHeight - 130), { what: 'the button near the bottom edge' })
+    await saveButton(p).click()
+    await p.locator('.df-save-create-open').waitFor()
+    const inView = (sel) => p.locator(sel).evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)
+    assert.ok(await inView('.df-save-picker'))
+    await p.locator('.df-save-create-open').click()
+    assert.ok(await inView('.df-save-create-submit'))
+  })
 })

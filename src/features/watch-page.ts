@@ -391,6 +391,8 @@ function renderCreateFooter(
     const form = h('form', { class: 'df-save-create-form' }, name, privacy, h('div', { class: 'df-save-create-actions' }, create, cancel), error)
     footer.replaceChildren(form)
     name.focus()
+    panel.scrollIntoView({ block: 'nearest' })
+    footer.scrollIntoView({ block: 'nearest' })
 
     name.oninput = () => {
       create.disabled = !name.value.trim()
@@ -440,6 +442,7 @@ function toggleSavePicker(btn: HTMLButtonElement, videoId: string) {
   const panel = h('div', { class: 'df-save-picker', role: 'dialog', 'aria-label': 'Save to playlist' }, status)
   savePicker = panel
   btn.parentElement!.appendChild(panel)
+  panel.scrollIntoView({ block: 'nearest' })
 
   const onDocClick = (e: MouseEvent) => {
     const t = e.target as Node
@@ -469,6 +472,7 @@ function toggleSavePicker(btn: HTMLButtonElement, videoId: string) {
     paintSaveButton(btn, playlists)
     playlists.forEach((p) => panel.appendChild(renderSaveRow(p, videoId, btn, playlists)))
     panel.appendChild(renderCreateFooter(panel, videoId, btn, playlists))
+    panel.scrollIntoView({ block: 'nearest' })
   })
 }
 
