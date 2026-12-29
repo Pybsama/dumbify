@@ -169,26 +169,44 @@ describe('reading view', { skip }, () => {
   test('keyboard: search, sidebar and dark mode shortcuts', async () => {
     const p = await h.youtube('/')
     await p.waitForSelector('.df-search-input')
-    await p.keyboard.press('Control+k')
+    await p.keyboard.press('ControlOrMeta+k')
     assert.equal(await p.evaluate(() => document.activeElement?.className), 'df-search-input')
     await p.locator('.df-search-input').blur()
 
-    await p.keyboard.press('Control+Shift+L')
+    await p.keyboard.press('ControlOrMeta+Shift+L')
     await h.until(async () => (await h.getSettings())?.mode === 'dark', { what: 'dark mode' })
     await h.until(async () => (await rootAttr(p, 'scheme')) === 'dark')
 
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await h.until(async () => (await h.getSettings())?.sidebar === 'hidden', { what: 'sidebar hidden' })
     // ...and back again, the way Notion's does.
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await h.until(async () => (await h.getSettings())?.sidebar === 'expanded', { what: 'sidebar back' })
+  })
+
+  test('keyboard: shortcuts can be turned off, and a Mac’s Ctrl keys are left alone', async () => {
+    const p = await h.youtube('/')
+    const active = () => p.evaluate(() => document.activeElement?.className)
+    if (process.platform === 'darwin') {
+      await p.keyboard.press('Control+k')
+      assert.notEqual(await active(), 'df-search-input')
+    }
+    await h.patchSettings({ shortcuts: false })
+    await p.waitForSelector('#dumbify-root[data-shortcuts="off"]')
+    await p.keyboard.press('ControlOrMeta+k')
+    assert.notEqual(await active(), 'df-search-input')
+    assert.equal(await p.locator('.df-kbd').first().isVisible(), false)
+    await h.patchSettings({ shortcuts: true })
+    await p.waitForSelector('#dumbify-root[data-shortcuts="on"]')
+    await p.keyboard.press('ControlOrMeta+k')
+    assert.equal(await active(), 'df-search-input')
   })
 
   test('pinning the drawer open brings back the sidebar last shown, icons-only included', async () => {
     await h.setSettings({ ...V2, sidebar: 'rail' })
     const p = await h.youtube('/')
     await p.waitForSelector('#dumbify-root[data-sidebar="rail"]')
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await p.waitForSelector('#dumbify-root[data-sidebar="hidden"]')
     await p.click('.df-drawer-btn')
     await p.waitForSelector('#dumbify-root.df-drawer-open')
@@ -201,12 +219,12 @@ describe('reading view', { skip }, () => {
     await h.setSettings({ ...V2, sidebar: 'rail' })
     const p = await h.youtube('/')
     await p.waitForSelector('#dumbify-root[data-sidebar="rail"]')
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await h.until(async () => (await h.getSettings())?.sidebar === 'hidden', { what: 'hidden' })
     // Even across a reload while it is hidden.
     await p.reload()
     await p.waitForSelector('#dumbify-root[data-sidebar="hidden"]')
-    await p.keyboard.press('Control+Backslash')
+    await p.keyboard.press('ControlOrMeta+Backslash')
     await h.until(async () => (await h.getSettings())?.sidebar === 'rail', { what: 'the rail, not the full sidebar' })
   })
 

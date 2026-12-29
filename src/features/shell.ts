@@ -109,7 +109,7 @@ function toggleDarkMode() {
 }
 
 function onKeyDown(e: KeyboardEvent) {
-  if (!isModKey(e) || e.altKey) return
+  if (!isModKey(e) || e.altKey || !currentSettings().shortcuts) return
   const key = e.key.toLowerCase()
   if (key === 'k' && !e.shiftKey) {
     e.preventDefault()
@@ -131,13 +131,17 @@ function navLink(item: NavItem): HTMLAnchorElement {
   return link
 }
 
+function hint(key: string, shift = false): string {
+  return currentSettings().shortcuts ? ` (${shortcutLabel(key, shift)})` : ''
+}
+
 function paintSidebarToggle() {
   const hidden = sidebarMode === 'hidden'
   const rail = sidebarMode === 'rail'
   const label = hidden ? 'Keep sidebar open' : rail ? 'Expand sidebar' : 'Hide sidebar'
   sidebarToggle.replaceChildren(icon(hidden || rail ? 'expand' : 'collapse'))
   sidebarToggle.setAttribute('aria-label', label)
-  sidebarToggle.title = `${label} (${shortcutLabel('\\')})`
+  sidebarToggle.title = label + hint('\\')
 }
 
 function buildSidebar() {
@@ -164,7 +168,7 @@ function buildSidebar() {
 
   darkSwitch = h('button', {
     class: 'df-nav-link', type: 'button', role: 'switch', 'aria-checked': 'false',
-    title: `Dark mode (${shortcutLabel('L', true)})`, onclick: toggleDarkMode,
+    onclick: toggleDarkMode,
   }, icon('moon'), h('span', { class: 'df-nav-label', text: 'Dark mode' }), h('span', { class: 'df-switch' }))
 
   const settingsBtn = h('button', { class: 'df-nav-link', type: 'button', title: 'Settings', onclick: openOptions },
@@ -214,6 +218,7 @@ export const shellFeature: Omit<Feature, 'update'> = {
     onAppearance((s, a) => {
       scheme = a.scheme
       setSwitch(darkSwitch, a.scheme === 'dark')
+      darkSwitch.title = `Dark mode${hint('L', true)}`
       sidebarMode = s.sidebar
       if (s.sidebar !== 'hidden') remember(LAST_SHOWN, s.sidebar)
       if (s.pageWidth !== 'full') remember(LAST_WIDTH, s.pageWidth)

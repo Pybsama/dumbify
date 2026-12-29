@@ -280,6 +280,7 @@ export function computeAppearance(s: DumbifySettings, systemDark = false, opts: 
     surface: floating ? s.surface : 'solid',
     animate: s.wallpaperAnimate ? 'on' : 'off',
     hide: hidden.join(' '),
+    shortcuts: s.shortcuts ? 'on' : 'off',
   }
 
   const panels: PanelLegibility | null = onPanels ? { ink, inkChanged } : null
