@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { feedContinuation, homePage, playlistPage, sampleVideos, subscriptionsPage } from './fixtures.mjs'
+import { feedContinuation, homePage, playlistPage, sampleVideos, searchContinuation, searchPage, subscriptionsPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -463,6 +463,41 @@ describe('reading view', { skip }, () => {
     online = true
     await p.getByRole('button', { name: 'Try again' }).click()
     await p.locator('.df-empty-title', { hasText: 'No playlists to show' }).waitFor()
+  })
+
+  test('a list whose next page fails keeps its place and can try again', async () => {
+    const p = await h.context.newPage()
+    p.setDefaultTimeout(5000)
+    const [first, later] = [sampleVideos(30).slice(0, 20), sampleVideos(30).slice(20)]
+    for (const [path, body, more] of [
+      ['/', homePage(first, 'page-two'), feedContinuation(later)],
+      ['/results?search_query=joinery', searchPage('joinery', first, 'page-two'), searchContinuation(later)],
+    ]) {
+      await p.unrouteAll()
+      const asked = []
+      let online = false
+      await p.route(`https://www.youtube.com${path}`, (r) => r.fulfill({ contentType: 'text/html', body }))
+      await p.route('**/youtubei/**', (r) => {
+        asked.push(r.request().postDataJSON().continuation)
+        return online ? r.fulfill({ json: more }) : r.abort()
+      })
+      await p.goto(`https://www.youtube.com${path}`)
+      const rows = p.locator('#df-feed .df-item-row:not(.df-skeleton)')
+      await rows.first().waitFor()
+      const scroll = (to) => p.locator('.df-sheet').evaluate((el, end) => { el.scrollTop = end ? el.scrollHeight : 0 }, to)
+      await scroll(true)
+      const again = p.getByRole('button', { name: 'Try again' })
+      await again.waitFor()
+      await scroll(false)
+      await scroll(true)
+      assert.equal(await rows.count(), 20)
+      online = true
+      await again.press('Enter')
+      await h.until(async () => (await rows.count()) === 30, { what: 'the page that failed', timeout: 5000 })
+      assert.deepEqual(asked, ['page-two', 'page-two'])
+      assert.ok(await rows.nth(19).evaluate((el) => el === document.activeElement))
+      assert.equal(await again.count(), 0)
+    }
   })
 
   test('watch page: split layout puts comments beside the video', async () => {

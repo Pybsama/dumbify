@@ -438,13 +438,12 @@ export const homeFeedFeature: Feature = {
     const head = tableHead()
     head.hidden = !showsVideos
     const list = h('div', { id: 'df-feed', class: 'df-item-list', 'aria-busy': 'true' })
-    content.append(head, list)
+    const foot = h('div', { class: 'df-list-foot', role: 'status' })
+    content.append(head, list, foot)
 
     let continuationToken: string | null = null
     let cancelled = false
     let loadingMore = false
-    let feedExhausted = false
-    let initialLoadDone = false
     const videoIds = new Set<string>()
     const channelIds = new Set<string>()
     let featuredChannelId: string | null = null
@@ -468,7 +467,7 @@ export const homeFeedFeature: Feature = {
     const nearEnd = () => sc.scrollHeight - sc.scrollTop - sc.clientHeight < 800
 
     const onScroll = () => {
-      if (cancelled || loadingMore || feedExhausted || !initialLoadDone) return
+      if (cancelled || loadingMore || !continuationToken) return
       if (currentTab === 'about' || currentTab === 'playlists' || pastRange()) return
       if (nearEnd()) loadMore()
     }
@@ -485,11 +484,6 @@ export const homeFeedFeature: Feature = {
     // on a tall window, or in the card layout, the feed simply stopped. Keep loading
     // until the page is taller than the window or the feed runs out.
     const fillWindow = () => { requestAnimationFrame(onScroll) }
-
-    function finishLoading() {
-      list.removeAttribute('aria-busy')
-      list.querySelectorAll('.df-skeleton').forEach((el) => el.remove())
-    }
 
     // A subscription list of any size makes "By creator" a wall of headings to scroll
     // through. The picker is the browser's own select - type-ahead and long-list
@@ -592,7 +586,6 @@ export const homeFeedFeature: Feature = {
     // Returns how many items were actually new, so loadMore can tell real progress
     // from a page that only repeated what we already have.
     function appendVideos(videos: Video[]): number {
-      if (!initialLoadDone) finishLoading()
       if (list.firstElementChild?.classList.contains('df-empty')) list.replaceChildren()
       const newVids = videos.filter((v) => !videoIds.has(v.id))
       newVids.forEach((v) => videoIds.add(v.id))
@@ -617,7 +610,6 @@ export const homeFeedFeature: Feature = {
     }
 
     function appendSearchItems(items: SearchItem[]): number {
-      finishLoading()
       if (list.querySelector('.df-empty')) list.replaceChildren()
       const channels: Channel[] = []
       const videos: Video[] = []
@@ -647,7 +639,6 @@ export const homeFeedFeature: Feature = {
     }
 
     function renderPlaylists(items: PlaylistItem[]) {
-      finishLoading()
       list.replaceChildren(...items.length
         ? items.map(renderPlaylistRow)
         : [emptyState('playlists', 'No playlists to show')])
@@ -672,7 +663,7 @@ export const homeFeedFeature: Feature = {
       })
       if (aboutEl) aboutEl.hidden = tab !== 'about'
       list.hidden = tab === 'about'
-      head.hidden = tab === 'about' || tab === 'playlists'
+      head.hidden = foot.hidden = tab === 'about' || tab === 'playlists'
       if (tab === 'popular' || tab === 'videos') rerenderChannelList()
       if (tab === 'playlists') loadPlaylists()
     }
@@ -703,7 +694,6 @@ export const homeFeedFeature: Feature = {
     }
 
     function showEmpty() {
-      finishLoading()
       const [iconName, title, detail] = EMPTY_COPY[nav.route] ?? ['film', 'No videos to show', '']
       const text = nav.route === 'search' && nav.searchQuery ? `Nothing matched “${nav.searchQuery}”. Try different words.` : detail
       list.replaceChildren(emptyState(iconName, title, text))
@@ -711,42 +701,41 @@ export const homeFeedFeature: Feature = {
 
     async function loadMore() {
       loadingMore = true
-      let added = 0
-      try {
-        const result = nav.route === 'search'
-          ? await fetchSearchContinuation(continuationToken!)
-          : await fetchBrowseContinuation(continuationToken!)
-        if (cancelled) return
-        continuationToken = result?.token ?? null
-        added = result?.items ? appendSearchItems(result.items) : appendVideos(result?.videos ?? [])
-        // A fetch that yields nothing new means we are at the end of what this route
-        // can page through. Stop, rather than letting the unchanged page height keep
-        // the bottom-of-feed check true and refetch on every further scroll event.
-        if (added === 0 || !continuationToken) feedExhausted = true
-      } finally {
-        loadingMore = false
+      foot.replaceChildren()
+      const more = nav.route === 'search' ? fetchSearchContinuation : fetchBrowseContinuation
+      const result = await more(continuationToken!).catch(() => null)
+      if (cancelled) return
+      if (!result) {
+        // loadingMore stays set, so only the button asks again and not every scroll.
+        foot.replaceChildren('Couldn’t load more.', h('button', { class: 'df-btn', type: 'button', onclick: retryMore }, 'Try again'))
+        return
       }
-      if (added > 0) fillWindow()
-    }
-
-    function finishFirstPage() {
-      initialLoadDone = true
-      feedExhausted = !continuationToken
+      loadingMore = false
+      const added = result.items ? appendSearchItems(result.items) : appendVideos(result.videos)
+      // A fetch that yields nothing new means we are at the end of what this route
+      // can page through. Stop, rather than letting the unchanged page height keep
+      // the bottom-of-feed check true and refetch on every further scroll event.
+      continuationToken = added ? result.token : null
       fillWindow()
     }
 
-    function showFailed() {
-      finishLoading()
-      list.replaceChildren(failedState(load))
+    function retryMore() {
+      // The button is about to go: from the last row, Tab carries on into the new ones.
+      [...list.querySelectorAll('a')].at(-1)?.focus({ preventScroll: true })
+      void loadMore()
     }
+
+    const showFailed = () => list.replaceChildren(failedState(load))
 
     const load = () => { doLoad().catch(() => { if (!cancelled) showFailed() }) }
 
     async function doLoad() {
       list.setAttribute('aria-busy', 'true')
       list.replaceChildren(skeletonRows())
-      const page = await fetchPage(nav)
+      const page = await fetchPage(nav).catch(() => null)
       if (cancelled) return
+      list.removeAttribute('aria-busy')
+      list.replaceChildren()
       if (!page) return showFailed()
       continuationToken = page.token
       if (page.playlists) {
@@ -782,7 +771,7 @@ export const homeFeedFeature: Feature = {
       if (page.items?.length) appendSearchItems(page.items)
       else if (page.videos.length) appendVideos(page.videos)
       else showEmpty()
-      finishFirstPage()
+      fillWindow()
     }
 
     sc.addEventListener('scroll', onScroll, { passive: true })

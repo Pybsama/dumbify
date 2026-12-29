@@ -121,6 +121,12 @@ export function feedContinuation(videos, token) {
   return { onResponseReceivedEndpoints: [{ appendContinuationItemsAction: { continuationItems: feedItems(videos, token) } }] }
 }
 
+export function searchContinuation(videos, token) {
+  const items = [{ itemSectionRenderer: { contents: videos.map((v) => ({ videoRenderer: videoRenderer(v) })) } }]
+  if (token) items.push(feedItems([], token)[0])
+  return { onResponseReceivedCommands: [{ appendContinuationItemsAction: { continuationItems: items } }] }
+}
+
 export function historyPage(videos = sampleVideos(12)) {
   const shorts = (n, from) => ({
     reelShelfRenderer: {
@@ -184,7 +190,7 @@ function channelRenderer(name, id, subs, videos, description, verified = false) 
   }
 }
 
-export function searchPage(query = 'joinery', videos = sampleVideos(10)) {
+export function searchPage(query = 'joinery', videos = sampleVideos(10), token) {
   return page({
     title: `${query} - YouTube`,
     initialData: {
@@ -197,7 +203,7 @@ export function searchPage(query = 'joinery', videos = sampleVideos(10)) {
             'A notebook of traditional joints from around the world.'),
           ...videos.slice(4).map((v) => ({ videoRenderer: videoRenderer(v) })),
         ] },
-      }] } } } },
+      }, ...(token ? feedItems([], token) : [])] } } } },
     },
   })
 }

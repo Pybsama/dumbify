@@ -1742,6 +1742,17 @@ video.df-wall {
   font-size: 1.08em;
 }
 
+.df-list-foot:not([hidden]):not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px 16px;
+  font-family: var(--df-font-ui);
+  font-size: var(--df-ui-size);
+  color: var(--df-text-2);
+}
+
 /* ---- Channels ---- */
 
 .df-avatar {
