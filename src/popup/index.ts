@@ -104,12 +104,12 @@ async function main() {
   const themeName = h('span', { class: 'pop-label-value' })
   store.subscribe((s) => { themeName.textContent = activeTheme(s).name })
   const body = h('div', { class: 'pop-body' },
-    h('div', { class: 'pop-row' }, label('palette', 'Appearance'), segmented(store, {
-      label: 'Appearance',
+    h('div', { class: 'pop-row' }, label('palette', 'Mode'), segmented(store, {
+      label: 'Mode',
       options: [
         { value: 'light', label: '', icon: 'sun', hint: 'Light' },
         { value: 'dark', label: '', icon: 'moon', hint: 'Dark' },
-        { value: 'auto', label: '', icon: 'monitor', hint: 'Match system' },
+        { value: 'auto', label: '', icon: 'monitor', hint: 'Auto' },
       ],
       get: (s) => s.mode,
       set: (v) => ({ mode: v }),
@@ -127,8 +127,8 @@ async function main() {
       get: (s) => s.font,
       set: (v) => ({ font: v }),
     })),
-    h('div', { class: 'pop-row' }, label('layout', 'Layout'), segmented(store, {
-      label: 'Layout',
+    h('div', { class: 'pop-row' }, label('layout', 'Feed style'), segmented(store, {
+      label: 'Feed style',
       options: [
         { value: 'list', label: '', icon: 'list', hint: 'List' },
         { value: 'cards', label: '', icon: 'cards', hint: 'Cards' },
