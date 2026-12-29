@@ -736,7 +736,7 @@ function extractContinuationVideos(data: any): { videos: Video[]; token: string 
       ?? data?.onResponseReceivedCommands ?? []
     log(`extractContinuationVideos: ${eps.length} endpoints`)
     for (const ep of eps) {
-      const appendAction = ep?.appendContinuationItemsAction
+      const appendAction = ep?.appendContinuationItemsAction ?? ep?.reloadContinuationItemsCommand
       if (appendAction) {
         const items = appendAction?.continuationItems ?? []
         // Reuse the same collector the initial page load uses. The previous loop only
@@ -833,6 +833,15 @@ export interface ChannelPageResult {
   channel: Channel | null
   videos: Video[]
   continuation: string | null
+  popular?: string | null
+}
+
+// The chips above a channel's videos are Latest, Popular and Oldest. The words are
+// translated and nothing else names them, so it goes by place.
+function popularToken(data: any): string | null {
+  const chips = selectedTabContent(data)?.richGridRenderer?.header?.chipBarViewModel?.chips
+  if (chips?.length !== 3) return null
+  return chips[1].chipViewModel?.tapCommand?.innertubeCommand?.continuationCommand?.token ?? null
 }
 
 export async function fetchChannelPage(channelId: string): Promise<ChannelPageResult> {
@@ -847,7 +856,7 @@ export async function fetchChannelPage(channelId: string): Promise<ChannelPageRe
   const videos = extractFromData(d)
   const token = extractContinuationToken(d)
   log(`fetchChannelPage: "${channel?.name ?? ''}" ${videos.length} videos, token=${token ? 'yes' : 'no'}`)
-  return { channel, videos, continuation: token }
+  return { channel, videos, continuation: token, popular: popularToken(d) }
 }
 
 // Paginates any browse feed - home, subscriptions, history, watch-later, channel -

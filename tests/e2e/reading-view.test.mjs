@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { feedContinuation, sampleVideos, subscriptionsPage } from './fixtures.mjs'
+import { channelPage, feedContinuation, reloadedFeed, sampleVideos, subscriptionsPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -417,6 +417,51 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('.df-item-row').count(), 1)
     assert.ok(asked <= 2, `asked for ${asked} more pages`)
   })
+
+  const CHANNEL = '/channel/UCworkshopnotes000000001'
+
+  async function channel(path, options, respond) {
+    const p = await h.context.newPage()
+    await p.route('**/channel/**', (r) => r.fulfill({ contentType: 'text/html', body: channelPage(sampleVideos(30), options) }))
+    await p.route('**/youtubei/**', (r) => r.fulfill({ json: respond?.(r.request().postDataJSON().continuation) ?? {} }))
+    await p.goto(`https://www.youtube.com${path}`)
+    await p.waitForSelector('.df-tab')
+    return p
+  }
+
+  test('channel: Popular is YouTube’s own ranking, and pages on its own', async () => {
+    const all = sampleVideos(90)
+    const p = await channel(CHANNEL, { token: 'more-latest' }, (token) => ({
+      popular: reloadedFeed(all.slice(20, 50), 'more-popular'),
+      'more-popular': feedContinuation(all.slice(50, 60)),
+      'more-latest': feedContinuation(all.slice(60, 90)),
+    })[token])
+    const rows = p.locator('.df-item-row:not(.df-skeleton)')
+    const first = () => rows.first().getAttribute('href')
+    const toEnd = () => p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await p.getByRole('tab', { name: 'Popular' }).click()
+    await h.until(async () => await first() === `/watch?v=${all[20].id}`, { what: 'YouTube’s popular videos' })
+    assert.equal(await rows.count(), 30)
+    await toEnd()
+    await h.until(async () => await rows.count() === 40, { what: 'more popular videos' })
+    // Videos kept its own list, and its own place in it.
+    await p.getByRole('tab', { name: 'Videos' }).click()
+    assert.equal(await first(), `/watch?v=${all[0].id}`)
+    assert.equal(await rows.count(), 30)
+    await toEnd()
+    await h.until(async () => await rows.count() === 60, { what: 'more of the latest videos' })
+  })
+
+  for (const [why, chips] of [['has no chip', false], ['fails', true]]) {
+    test(`channel: Popular sorts what is loaded when YouTube’s ${why}`, async () => {
+      const p = await channel(CHANNEL, { chips })
+      await p.getByRole('tab', { name: 'Popular' }).click()
+      await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+      const views = (await p.locator('.df-item-views').allTextContents()).map(parseFloat)
+      assert.equal(views.length, 30)
+      assert.deepEqual(views.slice(1), views.slice(1).sort((a, b) => b - a))
+    })
+  }
 
   test('history groups by day, counts each day, and bundles Shorts without numbering them', async () => {
     const p = await h.youtube('/feed/history')

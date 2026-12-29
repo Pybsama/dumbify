@@ -103,6 +103,33 @@ export function homePage(videos = sampleVideos(), token) {
   })
 }
 
+// The chips above a channel's videos, trimmed from a live page (29 Dec 2026, signed out).
+// Their words are translated; their order is not.
+const sortChip = (text, token) => ({ chipViewModel: { text, selected: text === 'Latest', tapCommand: { innertubeCommand: {
+  continuationCommand: { token, request: 'CONTINUATION_REQUEST_TYPE_BROWSE' },
+} } } })
+
+export function channelPage(videos = sampleVideos(), { token, chips = true } = {}) {
+  const [title, externalId] = CHANNELS[0]
+  return page({
+    initialData: {
+      metadata: { channelMetadataRenderer: { title, externalId, description: 'Slow, careful woodworking.' } },
+      contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { selected: true, content: { richGridRenderer: {
+        contents: feedItems(videos, token),
+        ...(chips ? { header: { chipBarViewModel: { chips: [sortChip('Latest', 'latest'), sortChip('Popular', 'popular'), sortChip('Oldest', 'oldest')] } } } : {}),
+      } } } }] } },
+    },
+  })
+}
+
+/** What following a chip returns: the chips again, then the videos in place of the old ones. */
+export function reloadedFeed(videos, token) {
+  return { onResponseReceivedActions: [
+    { reloadContinuationItemsCommand: { slot: 'RELOAD_CONTINUATION_SLOT_HEADER', continuationItems: [{ chipBarViewModel: { chips: [] } }] } },
+    { reloadContinuationItemsCommand: { slot: 'RELOAD_CONTINUATION_SLOT_BODY', continuationItems: feedItems(videos, token) } },
+  ] }
+}
+
 export function subscriptionsPage(videos = sampleVideos(), token) {
   return homePage(videos, token)
 }

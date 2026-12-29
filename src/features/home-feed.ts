@@ -431,10 +431,15 @@ export const homeFeedFeature: Feature = {
     let loadingMore = false
     let feedExhausted = false
     let initialLoadDone = false
-    const videoIds = new Set<string>()
+    let videoIds = new Set<string>()
     const channelIds = new Set<string>()
     let featuredChannelId: string | null = null
-    const channelVideos: Video[] = []
+    let channelVideos: Video[] = []
+    // YouTube's own Popular list is a second feed. Whichever isn't on screen waits here.
+    let popularToken: string | null = null
+    let popularPage: ReturnType<typeof fetchBrowseContinuation> | null = null
+    let otherFeed: { videos: Video[]; ids: Set<string>; token: string | null } | null = null
+    let onPopularFeed = false
     let aboutEl: HTMLElement | null = null
     let tabsEl: HTMLElement | null = null
     let currentTab = 'videos'
@@ -588,7 +593,7 @@ export const homeFeedFeature: Feature = {
     // Returns how many items were actually new, so loadMore can tell real progress
     // from a page that only repeated what we already have.
     function appendVideos(videos: Video[]): number {
-      if (!initialLoadDone) finishLoading()
+      if (!initialLoadDone || currentTab === 'popular') finishLoading()
       if (list.firstElementChild?.classList.contains('df-empty')) list.replaceChildren()
       const newVids = videos.filter((v) => !videoIds.has(v.id))
       newVids.forEach((v) => videoIds.add(v.id))
@@ -606,8 +611,8 @@ export const homeFeedFeature: Feature = {
         newVids.forEach(appendHistoryVideo)
       } else {
         if (nav.route === 'channel') channelVideos.push(...newVids)
-        if (currentTab === 'popular') rerenderChannelList()
-        else if (currentTab === 'videos') {
+        if (currentTab === 'popular' && !onPopularFeed) rerenderChannelList()
+        else if (currentTab === 'videos' || currentTab === 'popular') {
           // Only the playlist routes have an id here: a video opened from one keeps its place in it.
           list.append(...newVids.map((v) => renderVideo(
             nav.playlistId && !v.url.includes('list=') ? { ...v, url: `${v.url}&list=${nav.playlistId}` } : v)))
@@ -639,7 +644,7 @@ export const homeFeedFeature: Feature = {
     }
 
     function rerenderChannelList() {
-      const shown = currentTab === 'popular'
+      const shown = currentTab === 'popular' && !onPopularFeed
         ? [...channelVideos].sort((a, b) => parseViews(b.views) - parseViews(a.views))
         : channelVideos
       if (shown.length) list.replaceChildren(...shown.map(renderVideo))
@@ -660,8 +665,34 @@ export const homeFeedFeature: Feature = {
       if (!cancelled && currentTab === 'playlists') renderPlaylists(items)
     }
 
+    function swapFeeds() {
+      const shown = { videos: channelVideos, ids: videoIds, token: continuationToken }
+      ;({ videos: channelVideos, ids: videoIds, token: continuationToken } = otherFeed!)
+      otherFeed = shown
+      onPopularFeed = !onPopularFeed
+      feedExhausted = !continuationToken
+    }
+
+    async function loadPopular() {
+      list.replaceChildren(skeletonRows())
+      loadingMore = true
+      popularPage ??= fetchBrowseContinuation(popularToken!)
+      const page = await popularPage
+      loadingMore = false
+      if (cancelled) return
+      if (!page?.videos.length) popularPage = null
+      else otherFeed ??= { videos: page.videos, ids: new Set(page.videos.map((v) => v.id)), token: page.token }
+      if (currentTab === 'popular') {
+        if (otherFeed && !onPopularFeed) swapFeeds()
+        rerenderChannelList()
+      }
+      fillWindow()
+    }
+
     function setTab(tab: string) {
+      if (tab === currentTab) return
       currentTab = tab
+      if (otherFeed && onPopularFeed !== (tab === 'popular')) swapFeeds()
       tabsEl?.querySelectorAll<HTMLElement>('.df-tab').forEach((el) => {
         const on = el.dataset.tab === tab
         el.classList.toggle('df-active', on)
@@ -670,7 +701,8 @@ export const homeFeedFeature: Feature = {
       if (aboutEl) aboutEl.hidden = tab !== 'about'
       list.hidden = tab === 'about'
       head.hidden = tab === 'about' || tab === 'playlists'
-      if (tab === 'popular' || tab === 'videos') rerenderChannelList()
+      if (tab === 'popular' && popularToken && !otherFeed) loadPopular()
+      else if (tab === 'popular' || tab === 'videos') rerenderChannelList()
       if (tab === 'playlists') loadPlaylists()
     }
 
@@ -709,11 +741,14 @@ export const homeFeedFeature: Feature = {
     async function loadMore() {
       loadingMore = true
       let added = 0
+      const ids = videoIds
       try {
         const result = nav.route === 'search'
           ? await fetchSearchContinuation(continuationToken!)
           : await fetchBrowseContinuation(continuationToken!)
         if (cancelled) return
+        // The reader changed tabs meanwhile, and this page belongs to the other feed.
+        if (ids !== videoIds) return fillWindow()
         continuationToken = result.token
         added = 'items' in result ? appendSearchItems(result.items) : appendVideos(result.videos)
         // A fetch that yields nothing new means we are at the end of what this route
@@ -770,6 +805,7 @@ export const homeFeedFeature: Feature = {
         renderChannelAbout(channel, head)
         videos = result.videos
         continuationToken = result.continuation
+        popularToken = result.popular ?? null
       } else if (nav.route === 'playlists') {
         const items = await fetchUserPlaylists()
         if (cancelled) return
