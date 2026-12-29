@@ -90,13 +90,13 @@ function isTypingTarget(target: EventTarget | null): boolean {
 // someone is typing and where the keyboard is both survive.
 function pager(
   noun: 'comments' | 'replies',
-  first: () => Promise<CommentsPageResult>,
+  first: () => Promise<CommentsPageResult | null>,
   add: (page: CommentsPageResult) => HTMLElement[],
 ) {
   let next: typeof first | null = first
   let busy = false
   const note = h('p', { class: 'df-comment-empty' })
-  const btn = h('button', { class: 'df-btn df-comment-more', type: 'button', hidden: true, text: `More ${noun}` })
+  const btn = h('button', { class: 'df-btn df-comment-more', type: 'button', hidden: true })
   const foot = h('div', { hidden: true }, note, btn)
   const load = async () => {
     if (busy || !next) return
@@ -105,14 +105,16 @@ function pager(
     note.textContent = `Loading ${noun}…`
     const page = await next()
     busy = false
-    note.textContent = ''
+    btn.hidden = false
+    btn.textContent = page ? `More ${noun}` : 'Try again'
+    note.textContent = page ? '' : `Couldn’t load ${noun}.`
+    if (!page) return
     const { token } = page
     next = token ? () => fetchMoreComments(token) : null
     const added = add(page)
     foot.before(...added)
     // On to the first new one: the button is now below them all, or gone.
     if (document.activeElement === btn) added[0]?.querySelector('button')?.focus({ preventScroll: true })
-    btn.hidden = false
     foot.hidden = !next
   }
   btn.onclick = load
@@ -565,8 +567,9 @@ function restorePlayer() {
 async function postCommentViaApi(comment: string): Promise<'ok' | 'signin' | 'failed'> {
   let params = createParams
   if (!params) {
-    params = (await extractCommentsFromPage()).createParams
-    if (params) createParams = params
+    const page = await extractCommentsFromPage()
+    if (!page) return 'failed'
+    params = createParams = page.createParams
   }
   if (!params) {
     console.warn('[Dumbify] cannot post: not signed in to YouTube (no createCommentParams)')
@@ -574,7 +577,7 @@ async function postCommentViaApi(comment: string): Promise<'ok' | 'signin' | 'fa
   }
   let ok = await postCommentAPI(comment, params)
   if (!ok) {
-    const fresh = (await extractCommentsFromPage()).createParams
+    const fresh = (await extractCommentsFromPage())?.createParams
     if (fresh && fresh !== createParams) {
       createParams = fresh
       ok = await postCommentAPI(comment, fresh)

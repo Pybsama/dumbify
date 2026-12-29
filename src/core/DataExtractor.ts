@@ -1365,16 +1365,17 @@ function commentsDisabledIn(data: any): boolean {
 
 const NO_COMMENTS: CommentsPageResult = { count: '', comments: [], token: null, createParams: null, disabled: false }
 
-export async function extractCommentsFromPage(): Promise<CommentsPageResult> {
+/** Null when the request failed, here and below; a video without comments is NO_COMMENTS. */
+export async function extractCommentsFromPage(): Promise<CommentsPageResult | null> {
   const page = extractFromScripts('ytInitialData')
   if (commentsDisabledIn(page)) return { ...NO_COMMENTS, disabled: true }
   const token = findCommentsContinuation(page)
   return token ? fetchMoreComments(token) : NO_COMMENTS
 }
 
-export async function fetchMoreComments(token: string): Promise<CommentsPageResult> {
+export async function fetchMoreComments(token: string): Promise<CommentsPageResult | null> {
   const data = await callInnerTube('next', { continuation: token })
-  if (!data) return NO_COMMENTS
+  if (!data) return null
   const r = extractCommentsFromObject(data)
   return {
     ...r,

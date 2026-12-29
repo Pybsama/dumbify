@@ -505,6 +505,35 @@ describe('reading view', { skip }, () => {
     assert.deepEqual(asked.filter((a) => a.startsWith('create')), ['create_comment_reply: I agree'])
   })
 
+  test('watch page: a failed request for comments or replies can be tried again (#78, #81)', async () => {
+    const once = (body) => { let failed = false; return () => failed ? body : (failed = true, null) }
+    const { p, text } = await comments({
+      comments: once(commentsPage(FIVE.slice(0, 3), { token: 'more' })),
+      more: once(commentsPage(FIVE.slice(3))),
+      'replies-c0': once(commentsPage([{ id: 'r1', text: 'A reply' }], { reply: true })),
+    })
+    const retry = async (what, then) => {
+      await p.waitForSelector(`text=Couldn’t load ${what}.`)
+      await p.locator('text=Try again').click()
+      await p.waitForSelector(`text=${then}`)
+    }
+    await retry('comments', 'Comment 2')
+    await p.click('text=More comments')
+    await retry('comments', 'Comment 4')
+    await thread(p, 0).locator('.df-comment-replies-toggle').click()
+    await retry('replies', 'A reply')
+    assert.equal((await text('.df-comment-text')).length, 6)
+  })
+
+  test('watch page: a video nobody has commented on says so', async () => {
+    const { p } = await comments({ comments: commentsPage([]), create_comment: { ok: 1 } })
+    await p.waitForSelector('text=No comments yet. Start the conversation.')
+    await p.fill('.df-comment-composer textarea', 'First')
+    await p.click('.df-comment-composer button')
+    await p.waitForSelector('text=Posted')
+    assert.equal(await p.locator('text=No comments yet').count(), 0)
+  })
+
   test('watch page: more comments go below the rest, and the focus goes to them', async () => {
     const { p, text } = await comments({ comments: commentsPage(FIVE.slice(0, 3), { token: 'more' }), more: commentsPage(FIVE.slice(3)), create_comment: { ok: 1 } })
     await p.waitForSelector('text=More comments')
