@@ -266,6 +266,13 @@ body {
   flex: 1;
 }
 
+.pop-note {
+  margin: 0;
+  padding: 8px 16px 0;
+  color: var(--df-text-2);
+  font-size: 12px;
+}
+
 .pop-status {
   padding: 0 16px 8px;
   color: var(--df-live);

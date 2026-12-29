@@ -3,7 +3,7 @@
 // click away in Settings.
 
 import { setSettings } from '../core/storage'
-import { onAppearance, showToast } from '../core/UIEngine'
+import { onAppearance, showToast, useNormalYouTube } from '../core/UIEngine'
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, type DumbifySettings } from '../core/settings'
 import { FONTS } from '../core/themes'
 import { wallpaperShowing } from '../core/appearance'
@@ -130,6 +130,12 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
     class: 'df-menu-item', type: 'button',
     onclick: () => { closeViewMenu(); openOptions() },
   }, icon('sliders'), 'All settings…'))
+  menu.appendChild(h('button', { class: 'df-menu-item', type: 'button', onclick: useNormalYouTube },
+    icon('play'), 'Show this tab in normal YouTube'))
+  menu.appendChild(h('button', {
+    class: 'df-menu-item', type: 'button', onclick: () => save({ enabled: false }),
+    title: 'Reloads your open YouTube tabs. Turn it back on from the toolbar button.',
+  }, icon('power'), 'Turn Dumbify off'))
   menu.appendChild(h('div', { class: 'df-menu-foot' },
     h('span', { text: `${shortcutLabel('K')} Search` }),
     h('span', { text: `${shortcutLabel('\\')} Sidebar` }),

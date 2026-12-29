@@ -34,6 +34,22 @@ html.df-failed #dumbify-root {
   display: none !important;
 }
 
+/* The way back from a tab left to normal YouTube. It sits on YouTube's page, where none of
+   our colours are set. */
+.df-return {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 2147483647;
+  padding: 9px 14px;
+  border: 1px solid #fff;
+  border-radius: 999px;
+  background: #1d1d1d;
+  color: #fff;
+  font: 500 14px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
 /* ---- Root ---- */
 
 #dumbify-root {

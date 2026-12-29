@@ -333,6 +333,33 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('.df-item-title').first().evaluate((el) => getComputedStyle(el).unicodeBidi), 'plaintext')
   })
 
+  test('view menu: one tab can go to normal YouTube and come back', async () => {
+    const other = await h.youtube('/')
+    const p = await h.youtube('/')
+    await p.click('.df-topbar [aria-label="View options"]')
+    await p.locator('.df-menu-item', { hasText: 'normal YouTube' }).click()
+    await p.waitForSelector('.df-return')
+    assert.equal(await p.locator('#dumbify-root').count(), 0)
+    assert.equal(await p.locator('ytd-app').evaluate((el) => getComputedStyle(el).visibility), 'visible')
+    // It holds on the tab's next page, and nowhere else.
+    await p.goto('https://www.youtube.com/watch?v=vid00000000')
+    await p.waitForSelector('.df-return')
+    await other.reload()
+    await other.waitForSelector('#dumbify-root .df-item-row')
+    await p.click('.df-return')
+    await p.waitForSelector('#dumbify-root .df-watch-title')
+  })
+
+  test('view menu: Dumbify can be turned off', async () => {
+    const p = await h.youtube('/')
+    await p.click('.df-topbar [aria-label="View options"]')
+    await p.locator('.df-menu-item', { hasText: 'Turn Dumbify off' }).click()
+    await p.waitForSelector('#dumbify-root', { state: 'detached' })
+    assert.equal((await h.getSettings()).enabled, false)
+    await h.setSettings(V2)
+    await p.waitForSelector('#dumbify-root')
+  })
+
   test('view menu: quick clicks on the size stepper are each a step', async () => {
     await h.setSettings({ ...V2, fontSize: 20 })
     const p = await h.youtube('/')

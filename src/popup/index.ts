@@ -101,6 +101,8 @@ async function main() {
     toggle(store, { label: 'Dumbify on YouTube', get: (s) => s.enabled, set: (v) => ({ enabled: v }) }),
   )
 
+  const note = h('p', { class: 'pop-note', text: 'Turning it on or off reloads your open YouTube tabs.' })
+
   const themeName = h('span', { class: 'pop-label-value' })
   store.subscribe((s) => { themeName.textContent = activeTheme(s).name })
   const body = h('div', { class: 'pop-body' },
@@ -158,7 +160,7 @@ async function main() {
     }, icon('star'), 'Rate'),
   )
 
-  app.replaceChildren(h('div', { class: 'pop' }, header, status, body, off, footer))
+  app.replaceChildren(h('div', { class: 'pop' }, header, note, status, body, off, footer))
 }
 
 main().catch((err) => {

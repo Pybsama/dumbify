@@ -1,4 +1,4 @@
-import { mountUI, unmountUI, renderSignedOut, paintEarly } from './core/UIEngine'
+import { mountUI, unmountUI, renderSignedOut, paintEarly, leftToYouTube } from './core/UIEngine'
 import { onNavigate, getNavigationState } from './core/PageManager'
 import type { Feature, NavigationState } from './types'
 import { isSignedIn } from './core/DataExtractor'
@@ -81,7 +81,7 @@ function init() {
   safeSync(getNavigationState())
 }
 
-if (!redirectToWatch()) {
+if (!leftToYouTube() && !redirectToWatch()) {
   // Before YouTube paints anything: the page colour of the reader's own theme, so a
   // dark theme's first frame is dark.
   paintEarly()

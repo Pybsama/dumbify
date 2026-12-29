@@ -56,6 +56,7 @@ describe('popup', { skip }, () => {
 
   test('off hides the controls and says what off means', async () => {
     const p = await h.popup()
+    assert.match(await p.locator('.pop-note').textContent(), /reloads your open YouTube tabs/)
     await p.locator('.pop-header [role="switch"]').click()
     await h.until(async () => (await h.getSettings())?.enabled === false)
     await p.waitForSelector('.pop-off:not([hidden])')

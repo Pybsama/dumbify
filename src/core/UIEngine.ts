@@ -94,6 +94,38 @@ export function paintEarly() {
   if (cached) document.documentElement.style.setProperty('--df-paint', cached.paint)
 }
 
+// ---- Normal YouTube, for one tab ----
+
+const NORMAL_TAB = 'dumbify:normal-youtube'
+
+/** Leaves this tab to YouTube until the reader comes back or closes it. */
+export function useNormalYouTube() {
+  try {
+    sessionStorage.setItem(NORMAL_TAB, '1')
+  } catch {
+    showToast('Couldn’t switch this tab. Turn Dumbify off from the toolbar instead.')
+    return
+  }
+  location.reload()
+}
+
+/** True in a tab left to YouTube, which then gets a button back and nothing else. */
+export function leftToYouTube(): boolean {
+  try {
+    if (!sessionStorage.getItem(NORMAL_TAB)) return false
+  } catch {
+    return false
+  }
+  document.documentElement.classList.add('df-failed')
+  const back = h('button', { class: 'df-return', type: 'button', text: 'Back to Dumbify', onclick: () => {
+    sessionStorage.removeItem(NORMAL_TAB)
+    location.reload()
+  } })
+  if (document.body) document.body.append(back)
+  else document.addEventListener('DOMContentLoaded', () => document.body.append(back))
+  return true
+}
+
 // ---- Applying settings ----
 
 function apply() {
