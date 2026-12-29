@@ -128,6 +128,35 @@ describe('reading view', { skip }, () => {
     await h.until(async () => !(await p.evaluate(() => document.getElementById('dumbify-root').classList.contains('df-drawer-open'))), { what: 'drawer closed' })
   })
 
+  test('keyboard: Space and Page Down scroll a fresh page, with no click first', async () => {
+    const p = await h.youtube('/')
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+    const top = () => p.locator('.df-sheet').evaluate((el) => el.scrollTop)
+    await p.keyboard.press('Space')
+    await h.until(async () => (await top()) > 100, { what: 'Space to scroll' })
+    await p.keyboard.press('Home')
+    await h.until(async () => (await top()) === 0, { what: 'Home to scroll back' })
+    await p.keyboard.press('PageDown')
+    await h.until(async () => (await top()) > 100, { what: 'Page Down to scroll' })
+    assert.equal(await p.locator('.df-sheet').evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
+  })
+
+  test('keyboard: Space still belongs to the player, and to a comment being typed', async () => {
+    const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-native-player' })
+    await p.evaluate(() => {
+      document.getElementById('movie_player').addEventListener('keydown', (e) => {
+        if (e.key === ' ') { window.playerSpace = true; e.preventDefault() }
+      })
+    })
+    await p.keyboard.press('Space')
+    assert.equal(await p.evaluate(() => window.playerSpace), true)
+    assert.equal(await p.locator('.df-sheet').evaluate((el) => el.scrollTop), 0)
+    await p.click('.df-comments-btn')
+    await p.locator('.df-comment-input').click()
+    await p.keyboard.type('two words')
+    assert.equal(await p.locator('.df-comment-input').inputValue(), 'two words')
+  })
+
   test('keyboard: search, sidebar and dark mode shortcuts', async () => {
     const p = await h.youtube('/')
     await p.waitForSelector('.df-search-input')

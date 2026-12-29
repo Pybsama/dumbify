@@ -142,6 +142,14 @@ export function mountUI() {
   root.append(backdrop, layout)
   document.body.appendChild(root)
 
+  // The document is locked, so Space, Page Down and the arrows need the sheet focused. Once
+  // only: a click on the page should not take focus from the player later.
+  if (document.activeElement === document.body) {
+    sheet.tabIndex = -1
+    sheet.focus()
+    sheet.addEventListener('blur', () => sheet.removeAttribute('tabindex'), { once: true })
+  }
+
   sheet.addEventListener('scroll', () => {
     root.classList.toggle('df-scrolled', sheet.scrollTop > 2)
   }, { passive: true })

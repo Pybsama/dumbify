@@ -96,9 +96,13 @@ html.df-failed #dumbify-root {
   background: var(--df-selection);
 }
 
-#dumbify-root :focus-visible:not(.df-native-player *) {
+#dumbify-root :focus-visible:not(.df-native-player, .df-native-player *) {
   outline: 2px solid var(--df-focus);
   outline-offset: 2px;
+}
+
+#dumbify-root .df-sheet:focus-visible {
+  outline: none;
 }
 
 #dumbify-root .df-sheet,

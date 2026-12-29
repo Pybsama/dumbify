@@ -155,7 +155,7 @@ export function watchPage(v = sampleVideos()[0]) {
     initialData: { contents: { twoColumnWatchNextResults: { results: { results: { contents: [] } } } } },
     // A player shaped like YouTube's: #movie_player with a <video> inside it, painted so a
     // screenshot shows where it went.
-    body: `<div id="player"><div id="movie_player" class="html5-video-player" style="background: radial-gradient(circle at 30% 35%, #4a5160, #0d0e11 72%)"><video style="width:100%;height:100%"></video></div></div>`,
+    body: `<div id="player"><div id="movie_player" class="html5-video-player" tabindex="-1" style="background: radial-gradient(circle at 30% 35%, #4a5160, #0d0e11 72%)"><video style="width:100%;height:100%"></video></div></div>`,
   })
 }
 

@@ -1,5 +1,5 @@
 import type { Feature, NavigationState, Video } from '../types'
-import { content, renderNotFound, currentSettings, onAppearance } from '../core/UIEngine'
+import { content, renderNotFound, currentSettings, onAppearance, sheet } from '../core/UIEngine'
 
 import {
   extractPageError,
@@ -537,6 +537,8 @@ function movePlayerNow(target: HTMLElement, el: HTMLElement) {
   el.classList.add('df-native-player')
   target.appendChild(el)
   movedPlayer = el
+  // Moving it dropped the focus YouTube gives it, which Space and the player's other keys need.
+  if (document.activeElement === document.body || document.activeElement === sheet) playerContainer()?.focus({ preventScroll: true })
   fitPlayer()
   playerListeners = new AbortController()
   bindAspectSync(playerListeners.signal)
