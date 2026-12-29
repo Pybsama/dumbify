@@ -134,6 +134,18 @@ describe('settings page', { skip }, () => {
     assert.equal(await paper.getAttribute('aria-pressed'), 'true')
   })
 
+  test('on Auto, a look says when it comes out light or dark unlike its picture', async () => {
+    await h.setSettings({ ...V2, mode: 'auto' })
+    const o = await h.options('#appearance')
+    const said = async (look) => {
+      await o.locator('.look', { hasText: look }).click()
+      await o.locator('.toast-text', { hasText: `${look} applied` }).waitFor()
+      return o.locator('.toast-text').textContent()
+    }
+    assert.equal(await said('Aurora'), 'Aurora applied - the light version, because Mode is Auto')
+    assert.equal(await said('Sunset'), 'Sunset applied')
+  })
+
   test('the Layout thumbnails keep their shapes - the Looks art can’t reach them', async () => {
     const o = await h.options('#layout')
     const tiles = await o.locator('.layout-art.la-cards i').evaluateAll((els) => els.map((el) => {

@@ -112,7 +112,10 @@ function looksGallery(store: SettingsStore): HTMLElement {
       if (!(await store.commit(patch))) return
       // Undo puts back just what the look changed.
       const undo = Object.fromEntries(Object.keys(patch).map((key) => [key, before[key as keyof S]]))
-      toast(`${look.name} applied`, 'ok', { label: 'Undo', run: () => void store.commit(undo) })
+      // Auto is kept, so a look drawn dark can come out light.
+      const scheme = resolveScheme(store.value, systemPrefersDark())
+      const note = scheme === look.mode ? '' : ` - the ${scheme} version, because Mode is Auto`
+      toast(`${look.name} applied${note}`, 'ok', { label: 'Undo', run: () => void store.commit(undo) })
     })
     grid.appendChild(btn)
     return { btn, look }
