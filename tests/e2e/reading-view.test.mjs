@@ -300,6 +300,22 @@ describe('reading view', { skip }, () => {
     assert.equal(await menu.count(), 0)
   })
 
+  test('high contrast: switches show, and only saved playlists are ticked', async () => {
+    const p = await h.youtube('/')
+    await p.emulateMedia({ forcedColors: 'active' })
+    await p.click('.df-topbar [aria-label="View options"]')
+    const style = (sel, prop) => p.locator(sel).first().evaluate((el, k) => getComputedStyle(el)[k], prop)
+    assert.equal(await style('.df-menu .df-switch', 'outlineStyle'), 'solid')
+    assert.equal(await style('.df-seg > label:has(:checked)', 'borderTopWidth'), '2px')
+    // The Save menu's own rows, without the requests that fill it.
+    await p.evaluate(() => {
+      const row = (on) => `<button class="df-save-row ${on}"><span class="df-save-row-box"><svg class="df-icon"></svg></span></button>`
+      document.getElementById('dumbify-content').insertAdjacentHTML('beforeend', row('') + row('df-save-row--on'))
+    })
+    assert.equal(await style('.df-save-row:not(.df-save-row--on) .df-icon', 'visibility'), 'hidden')
+    assert.equal(await style('.df-save-row--on .df-icon', 'visibility'), 'visible')
+  })
+
   test('view menu: quick clicks on the size stepper are each a step', async () => {
     await h.setSettings({ ...V2, fontSize: 20 })
     const p = await h.youtube('/')

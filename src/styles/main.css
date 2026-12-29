@@ -2600,3 +2600,39 @@ video.df-wall {
     animation: none !important;
   }
 }
+
+/* ---- High contrast ---- */
+
+/* These modes drop background colours, which is all that showed these states. */
+@media (forced-colors: active) {
+  .df-switch {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .df-switch::after {
+    background: CanvasText;
+  }
+
+  [aria-checked="true"] > .df-switch {
+    background: Highlight;
+  }
+
+  [aria-checked="true"] > .df-switch::after {
+    background: HighlightText;
+  }
+
+  .df-save-row:not(.df-save-row--on) .df-save-row-box .df-icon {
+    visibility: hidden;
+  }
+
+  .df-seg > label:has(:checked),
+  .df-font-tile[aria-checked="true"],
+  .df-nav-link.df-active,
+  .df-chip.df-active,
+  .df-tab.df-active,
+  .df-btn.df-on {
+    border: 2px solid Highlight;
+  }
+}

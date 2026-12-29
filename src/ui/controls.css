@@ -799,3 +799,48 @@ input {
     animation: none !important;
   }
 }
+
+/* ---- High contrast ---- */
+
+/* These modes drop background colours, which is all that showed these states. */
+@media (forced-colors: active) {
+  .switch {
+    forced-color-adjust: none;
+    outline: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .switch:focus-visible {
+    outline-width: 3px;
+  }
+
+  .df-switch {
+    background: CanvasText;
+  }
+
+  .switch[aria-checked="true"] {
+    background: Highlight;
+  }
+
+  .switch[aria-checked="true"] .df-switch {
+    background: HighlightText;
+  }
+
+  .seg-opt input:checked + .seg-face,
+  .chip-btn[aria-pressed="true"],
+  .check-chip input:checked + .check-chip-face {
+    border: 2px solid Highlight;
+  }
+
+  .check-chip input:not(:checked) + .check-chip-face .df-icon {
+    visibility: hidden;
+  }
+
+  /* Pictures of a colour: without it they show nothing. */
+  .swatch-face,
+  .color-swatch,
+  .theme-dot-face,
+  .pick-card .art {
+    forced-color-adjust: none;
+  }
+}

@@ -43,6 +43,17 @@ describe('popup', { skip }, () => {
     await h.until(async () => (await h.getSettings())?.font === 'serif')
   })
 
+  test('high contrast: switches and the chosen option can be told apart', async () => {
+    const p = await h.popup()
+    await p.emulateMedia({ forcedColors: 'active' })
+    const style = (sel, prop) => p.locator(sel).first().evaluate((el, k) => getComputedStyle(el)[k], prop)
+    const power = '.pop-header .switch'
+    assert.equal(await style(power, 'outlineStyle'), 'solid')
+    assert.notEqual(await style(power, 'backgroundColor'), await style(`${power} .df-switch`, 'backgroundColor'))
+    assert.equal(await style('.seg-opt:has(:checked) .seg-face', 'borderTopWidth'), '2px')
+    assert.equal(await style('.seg-opt:not(:has(:checked)) .seg-face', 'borderTopWidth'), '0px')
+  })
+
   test('off hides the controls and says what off means', async () => {
     const p = await h.popup()
     await p.locator('.pop-header [role="switch"]').click()
