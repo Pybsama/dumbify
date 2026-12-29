@@ -360,6 +360,18 @@ describe('reading view', { skip }, () => {
     await p.waitForSelector('#dumbify-root')
   })
 
+  test('view menu: no wallpaper switch without a wallpaper, and a video’s own layouts on a video', async () => {
+    const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-watch-title' })
+    await p.click('.df-topbar [aria-label="View options"]')
+    const wall = p.locator('.df-menu [aria-label="Wallpaper"]')
+    assert.equal(await wall.isVisible(), false)
+    await p.locator('.df-menu label[title="Theater"]').click()
+    await h.until(async () => (await rootAttr(p, 'watch')) === 'theater', { what: 'theater' })
+    assert.equal((await h.getSettings()).layout, 'list')
+    await h.patchSettings({ wallpaper: { source: 'preset', presetId: 'dusk' } })
+    await wall.waitFor()
+  })
+
   test('view menu: quick clicks on the size stepper are each a step', async () => {
     await h.setSettings({ ...V2, fontSize: 20 })
     const p = await h.youtube('/')

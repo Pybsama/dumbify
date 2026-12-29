@@ -3,7 +3,7 @@
 // click away in Settings.
 
 import { setSettings } from '../core/storage'
-import { onAppearance, showToast, useNormalYouTube } from '../core/UIEngine'
+import { onAppearance, root, showToast, useNormalYouTube } from '../core/UIEngine'
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, type DumbifySettings } from '../core/settings'
 import { FONTS } from '../core/themes'
 import { wallpaperShowing } from '../core/appearance'
@@ -95,12 +95,18 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
   larger.addEventListener('click', () => step(1))
   menu.appendChild(row('type', 'Text size', h('div', { class: 'df-stepper' }, smaller, value, larger)))
 
-  const layout = segmented<DumbifySettings['layout']>('Layout', [
+  // The layout of the page being looked at: a video has its own.
+  const feed = segmented<DumbifySettings['layout']>('Layout', [
     { value: 'list', label: 'List', icon: 'list' },
     { value: 'cards', label: 'Cards', icon: 'cards' },
     { value: 'table', label: 'Table', icon: 'table' },
   ], (v) => save({ layout: v }))
-  menu.appendChild(row('layout', 'Layout', layout.el))
+  const watch = segmented<DumbifySettings['watchLayout']>('Layout', [
+    { value: 'classic', label: 'Classic' },
+    { value: 'theater', label: 'Theater' },
+    { value: 'split', label: 'Split' },
+  ], (v) => save({ watchLayout: v }))
+  menu.appendChild(row('layout', 'Layout', (root.dataset.route === 'watch' ? watch : feed).el))
 
   const width = switchButton('Full width', false, (on) => save({ pageWidth: on ? 'full' : 'standard' }))
   menu.appendChild(row('width', 'Full width', width))
@@ -148,7 +154,8 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
     if (pending === s.fontSize) pending = null
     if (pending === null) paintSize(s.fontSize)
     for (const b of tileButtons) b.setAttribute('aria-checked', String(b.dataset.font === s.font))
-    layout.paint(s.layout)
+    feed.paint(s.layout)
+    watch.paint(s.watchLayout)
     setSwitch(width, s.pageWidth === 'full')
     sidebarSeg.paint(s.sidebar)
     mode.paint(s.mode)

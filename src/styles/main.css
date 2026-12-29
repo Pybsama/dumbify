@@ -152,6 +152,10 @@ html.df-failed #dumbify-root {
   scrollbar-color: color-mix(in srgb, var(--df-text) 22%, transparent) transparent;
 }
 
+#dumbify-root [hidden]:not(.df-native-player *) {
+  display: none !important;
+}
+
 .df-icon {
   width: 18px;
   height: 18px;
