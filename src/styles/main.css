@@ -2002,6 +2002,19 @@ video.df-wall {
   max-height: none !important;
 }
 
+/* End cards, the end screen and the countdown to the next video, under any of the names
+   YouTube gives them. Only what is inside the player: its own element carries some too. */
+.df-player .html5-video-player :is(
+  [class*="ytp-ce-"],
+  [class*="endscreen"],
+  [class*="videowall"],
+  [class*="ytp-fullscreen-grid"],
+  [class*="ytp-suggestion"],
+  .ytp-upnext
+) {
+  display: none !important;
+}
+
 .df-play-label {
   display: grid;
   place-content: center;

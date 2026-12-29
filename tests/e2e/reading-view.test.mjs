@@ -891,4 +891,42 @@ describe('watch page: player, playlist and Save menu', { skip }, () => {
     assert.equal(await p.locator('a.df-playlist-item[href]').count(), 2)
     assert.equal(await p.locator('.df-watch-info, .df-comments').count(), 0)
   })
+
+  test('a finished video stays put, unless a playlist has another one', async () => {
+    const videos = sampleVideos(3)
+    // What YouTube's player sets off when its countdown runs out; the app then loads the video.
+    const moves = async (options, where, ask) => {
+      const p = await watch(options, where)
+      await p.waitForSelector('.df-native-player')
+      await p.evaluate((asked) => {
+        window.moved = false
+        const app = document.querySelector('ytd-app')
+        app.addEventListener('yt-navigate', () => { window.moved = true })
+        const go = () => app.dispatchEvent(new CustomEvent('yt-navigate', { bubbles: true }))
+        if (asked) document.addEventListener('keydown', go)
+        else go()
+      }, !!ask)
+      if (ask) await p.keyboard.press('Shift+N')
+      return p.evaluate(() => window.moved)
+    }
+    const inList = (current) => [{ panel: playlistPanel({ videos, current }) }, { list: 'PLe2e', video: videos[current] }]
+    const [alone, asked, next, last] = await Promise.all([moves(), moves({}, {}, true), moves(...inList(0)), moves(...inList(2))])
+    assert.deepEqual({ alone, asked, next, last }, { alone: false, asked: true, next: true, last: false })
+  })
+
+  test('nothing is laid over the end of a video', async () => {
+    const p = await watch()
+    await p.waitForSelector('.df-native-player')
+    const shown = await p.evaluate(() => {
+      const player = document.getElementById('movie_player')
+      // The player itself carries state classes with the same words in them.
+      player.classList.add('ytp-autonav-endscreen-cancelled-state', 'ytp-fullscreen-grid-active')
+      return ['ytp-ce-element ytp-ce-video', 'html5-endscreen videowall-endscreen', 'ytp-autonav-endscreen-countdown-overlay',
+        'ytp-fullscreen-grid', 'ytp-modern-videowall-still', 'ytp-upnext', 'ytp-chrome-bottom'].filter((name) => {
+        player.insertAdjacentHTML('beforeend', `<div class="${name}" style="display:block">x</div>`)
+        return player.lastElementChild.getClientRects().length > 0
+      })
+    })
+    assert.deepEqual(shown, ['ytp-chrome-bottom'])
+  })
 })

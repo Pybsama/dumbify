@@ -520,6 +520,24 @@ function bindFullscreen(signal: AbortSignal) {
   document.addEventListener('keydown', onKey, { capture: true, signal })
 }
 
+// A finished video stays put: YouTube's jump to another one is refused unless the reader
+// has just clicked or pressed something, or a playlist has more to play. Their saved
+// autoplay setting is left alone. Hiding the end from the player instead makes it replay.
+function bindStayPut(signal: AbortSignal) {
+  let asked = -Infinity
+  const onInput = (e: Event) => { asked = e.timeStamp }
+  window.addEventListener('click', onInput, { capture: true, signal })
+  window.addEventListener('keydown', onInput, { capture: true, signal })
+  window.addEventListener('yt-navigate', (e) => {
+    if (e.timeStamp - asked < 500) return
+    if (new URLSearchParams(location.search).has('list')) {
+      const at = playlistVideos.findIndex((v) => v.id === playlistCurrentId)
+      if (!playlistVideos.length || playlistVideos[at + 1] || playlistToken) return
+    }
+    e.stopImmediatePropagation()
+  }, { capture: true, signal })
+}
+
 function stopWaitingForPlayer() {
   playerWatcher?.disconnect()
   playerWatcher = null
@@ -540,6 +558,7 @@ function movePlayerNow(target: HTMLElement, el: HTMLElement) {
   playerListeners = new AbortController()
   bindAspectSync(playerListeners.signal)
   bindFullscreen(playerListeners.signal)
+  bindStayPut(playerListeners.signal)
   checkPlaybackHealth()
 }
 
