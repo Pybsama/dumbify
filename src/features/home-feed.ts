@@ -50,11 +50,8 @@ function groupBy(videos: Video[], key: (v: Video) => string): Map<string, Video[
 }
 
 // Named buckets first, then the months newest-first, then what has no usable date.
-function groupVideosByDate(videos: Video[]): [string, Video[]][] {
-  const rank = (k: string) => ({ Today: 0, Yesterday: 1, 'Past week': 2, 'Past month': 3, Older: 5, Unknown: 6 })[k] ?? 4
-  const age = (vs: Video[]) => Math.min(...vs.map((v) => parseRelativeDate(v.published)))
-  return [...groupBy(videos, (v) => dateBucket(v.published))]
-    .sort(([a, x], [b, y]) => rank(a) - rank(b) || age(x) - age(y))
+function dateRank(label: string): number {
+  return ({ Today: 0, Yesterday: 1, 'Past week': 2, 'Past month': 3, Older: 5, Unknown: 6 })[label] ?? 4
 }
 
 function greeting(now = new Date()): string {
@@ -413,8 +410,13 @@ export const homeFeedFeature: Feature = {
 
     renderPageHead(nav)
     const toolbar = nav.route === 'subscriptions' ? renderFilterBar((option) => {
+      if (option === subscriptionsFilter) return
       subscriptionsFilter = option
-      if (allSubscriptions.length) renderSubscriptionList()
+      if (allSubscriptions.length) {
+        subscriptionGroups.clear()
+        list.replaceChildren()
+        appendSubscriptions(allSubscriptions)
+      }
       fillWindow()
     }) : null
 
@@ -444,6 +446,9 @@ export const homeFeedFeature: Feature = {
     let historyGroupSize = 0
     let subscriptionsFilter: string = 'All'
     const allSubscriptions: Video[] = []
+    const subscriptionGroups = new Map<string, ReturnType<typeof dateGroup> & { size: number; age: number }>()
+    let lastPublished = ''
+    const creatorOptions = new Map<string, HTMLOptionElement>()
     let creatorSelect: HTMLSelectElement | null = null
 
     const sc = sheet
@@ -459,7 +464,7 @@ export const homeFeedFeature: Feature = {
     const pastRange = () => {
       const range = SUBSCRIPTION_FILTERS.indexOf(subscriptionsFilter)
       if (range < 1 || range > 4) return false
-      const oldest = SUBSCRIPTION_FILTERS.indexOf(dateBucket(allSubscriptions.filter((v) => v.published).pop()?.published ?? ''))
+      const oldest = SUBSCRIPTION_FILTERS.indexOf(dateBucket(lastPublished))
       return oldest === -1 || oldest > range
     }
 
@@ -476,8 +481,9 @@ export const homeFeedFeature: Feature = {
     // A subscription list of any size makes "By creator" a wall of headings to scroll
     // through. The picker is the browser's own select - type-ahead and long-list
     // handling for free - and picking a creator goes straight to their channel.
-    function updateCreatorSelect() {
+    function updateCreatorSelect(videos: Video[]) {
       if (subscriptionsFilter !== 'By creator') {
+        creatorOptions.clear()
         creatorSelect?.remove()
         creatorSelect = null
         return
@@ -491,53 +497,56 @@ export const homeFeedFeature: Feature = {
           creatorSelect!.value = ''
           if (id) navigateTo(`/channel/${id}`)
         }
+        creatorSelect.appendChild(h('option', { value: '', text: 'Go to creator…' }))
         toolbar?.appendChild(creatorSelect)
       }
       // Only creators we have a channel id for - the rest are nowhere to route to.
-      const byId = new Map<string, string>()
-      for (const v of allSubscriptions) {
-        if (v.channelId && v.channel) byId.set(v.channelId, v.channel)
+      let changed = false
+      for (const { channelId, channel } of videos) {
+        if (!channelId || !channel) continue
+        const previous = creatorOptions.get(channelId)
+        if (previous?.text === channel) continue
+        previous?.remove()
+        creatorOptions.set(channelId, h('option', { value: channelId, text: channel }))
+        changed = true
       }
-      const creators = [...byId.entries()].sort((a, b) => a[1].localeCompare(b[1]))
-      creatorSelect.replaceChildren()
-      for (const [id, name] of [['', 'Go to creator…'] as [string, string], ...creators]) {
-        creatorSelect.appendChild(h('option', { value: id, text: name }))
+      if (!changed) return
+      const sorted = [...creatorOptions.values()].sort((a, b) => a.text.localeCompare(b.text))
+      for (const [i, option] of sorted.entries()) {
+        // The placeholder occupies the first slot.
+        if (!option.parentNode) creatorSelect.insertBefore(option, creatorSelect.options.item(i + 1))
       }
-      creatorSelect.value = ''
     }
 
-    function renderSubscriptionGroup(into: ParentNode, header: string, videos: Video[]) {
-      const { group, count } = dateGroup(header)
-      count.textContent = String(videos.length)
-      group.append(...videos.map(renderVideo))
-      into.appendChild(group)
-    }
-
-    // Every scroll page regroups the whole feed, since a new video can land in an
-    // existing bucket. Building into a fragment keeps that one insertion rather than
-    // N appends against a live list.
-    function renderSubscriptionList() {
-      const frag = document.createDocumentFragment()
-      updateCreatorSelect()
-      if (subscriptionsFilter === 'By creator') {
-        const sorted = [...groupBy(allSubscriptions, (v) => v.channel || 'Unknown')].sort((a, b) => a[0].localeCompare(b[0]))
-        for (const [channel, videos] of sorted) {
-          renderSubscriptionGroup(frag, channel, videos)
+    // A continuation can extend several groups. Leave their rows in place so that
+    // paging doesn't take focus away from a link. Only a filter change starts over.
+    function appendSubscriptions(videos: Video[]) {
+      updateCreatorSelect(videos)
+      const byCreator = subscriptionsFilter === 'By creator'
+      const page = groupBy(videos, (v) => byCreator ? v.channel || 'Unknown' : dateBucket(v.published))
+      const before = subscriptionGroups.size
+      for (const [label, items] of page) {
+        if (!byCreator && subscriptionsFilter !== 'All' && label !== subscriptionsFilter) continue
+        let bucket = subscriptionGroups.get(label)
+        if (!bucket) {
+          const age = byCreator ? 0 : Math.min(...items.map((v) => parseRelativeDate(v.published)))
+          bucket = { ...dateGroup(label), size: 0, age }
+          subscriptionGroups.set(label, bucket)
         }
-      } else if (subscriptionsFilter === 'All') {
-        const groups = groupVideosByDate(allSubscriptions)
-        for (const [bucket, videos] of groups) {
-          renderSubscriptionGroup(frag, bucket, videos)
-        }
-      } else {
-        const filtered = allSubscriptions.filter((v) => dateBucket(v.published) === subscriptionsFilter)
-        if (filtered.length) {
-          renderSubscriptionGroup(frag, subscriptionsFilter, filtered)
-        } else {
-          frag.appendChild(emptyState('clock', `Nothing from ${subscriptionsFilter.toLowerCase()}`, 'Try a wider range.'))
-        }
+        bucket.group.append(...items.map(renderVideo))
+        bucket.size += items.length
+        bucket.count.textContent = String(bucket.size)
       }
-      list.replaceChildren(frag)
+      if (!subscriptionGroups.size) {
+        list.appendChild(emptyState('clock', `Nothing from ${subscriptionsFilter.toLowerCase()}`, 'Try a wider range.'))
+      } else if (subscriptionGroups.size !== before) {
+        // Creators can arrive out of order, and a live video's Unknown group belongs last.
+        const ordered = [...subscriptionGroups].sort(([a, x], [b, y]) =>
+          byCreator ? a.localeCompare(b) : dateRank(a) - dateRank(b) || x.age - y.age)
+        ordered.forEach(([, { group }], i) => {
+          if (!group.parentNode) list.insertBefore(group, list.children.item(i))
+        })
+      }
     }
 
     // History arrives already in watched order, grouped by the section label the
@@ -570,13 +579,16 @@ export const homeFeedFeature: Feature = {
     // Returns how many items were actually new, so loadMore can tell real progress
     // from a page that only repeated what we already have.
     function appendVideos(videos: Video[]): number {
-      finishLoading()
-      if (list.querySelector('.df-empty')) list.replaceChildren()
+      if (!initialLoadDone) finishLoading()
+      if (list.firstElementChild?.classList.contains('df-empty')) list.replaceChildren()
       const newVids = videos.filter((v) => !videoIds.has(v.id))
       newVids.forEach((v) => videoIds.add(v.id))
       if (nav.route === 'subscriptions') {
-        allSubscriptions.push(...newVids)
-        renderSubscriptionList()
+        for (const v of newVids) {
+          allSubscriptions.push(v)
+          if (v.published) lastPublished = v.published
+        }
+        appendSubscriptions(newVids)
       } else if (nav.route === 'history') {
         newVids.forEach(appendHistoryVideo)
       } else {

@@ -86,18 +86,28 @@ function page({ title = 'YouTube', initialData, playerResponse, body = '' }) {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title>${scripts.join('\n')}</head><body><ytd-app>${body}</ytd-app></body></html>`
 }
 
-export function homePage(videos = sampleVideos()) {
+function feedItems(videos, token) {
+  const items = videos.map((v) => ({ richItemRenderer: { content: { videoRenderer: videoRenderer(v) } } }))
+  if (token) items.push({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token } } } })
+  return items
+}
+
+export function homePage(videos = sampleVideos(), token) {
   return page({
     initialData: {
       contents: { twoColumnBrowseResultsRenderer: { tabs: [{ tabRenderer: { selected: true, content: { richGridRenderer: {
-        contents: videos.map((v) => ({ richItemRenderer: { content: { videoRenderer: videoRenderer(v) } } })),
+        contents: feedItems(videos, token),
       } } } }] } },
     },
   })
 }
 
-export function subscriptionsPage(videos = sampleVideos()) {
-  return homePage(videos)
+export function subscriptionsPage(videos = sampleVideos(), token) {
+  return homePage(videos, token)
+}
+
+export function feedContinuation(videos, token) {
+  return { onResponseReceivedEndpoints: [{ appendContinuationItemsAction: { continuationItems: feedItems(videos, token) } }] }
 }
 
 export function historyPage(videos = sampleVideos(12)) {
