@@ -67,7 +67,9 @@ export function sniffMime(bytes: Uint8Array): string | null {
   if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'video/webm'
   if (ascii(bytes, 4, 4) === 'ftyp') {
     const brand = ascii(bytes, 8, 4)
-    if (brand === 'avif' || brand === 'avis') return 'image/avif'
+    // An AVIF can lead with the generic brand HEIC photos use, and list its own after it.
+    if (/avi[fs]/.test(ascii(bytes, 8, Math.min(u32be(bytes, 0), 64) - 8))) return 'image/avif'
+    if (/^(he[iv][cmsx]|m[is]f1)$/.test(brand)) return 'image/heic'
     if (brand === 'qt  ') return 'video/quicktime'
     return 'video/mp4'
   }
@@ -160,6 +162,9 @@ export function classifyUpload(bytes: Uint8Array, declaredType: string, size: nu
   }
   if (!mime.startsWith('image/')) {
     return { error: 'That file isn’t an image or a video Dumbify can use. Try a JPG, PNG, WebP, GIF, MP4 or WebM.' }
+  }
+  if (mime === 'image/heic' || mime === 'image/heif') {
+    return { error: 'HEIC photos can’t be used here. Save it as a JPG first.' }
   }
   if (mime === 'image/svg+xml') {
     return { error: 'SVG files can’t be used as wallpapers. Try a PNG or JPG instead.' }

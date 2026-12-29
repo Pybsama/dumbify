@@ -56,6 +56,10 @@ test('sniffMime recognises every supported format by its magic bytes', () => {
   assert.equal(sniffMime(bytes(0x1a, 0x45, 0xdf, 0xa3, new Array(10).fill(0))), 'video/webm')
   assert.equal(sniffMime(bytes(0, 0, 0, 24, enc('ftypisom'), new Array(8).fill(0))), 'video/mp4')
   assert.equal(sniffMime(bytes(0, 0, 0, 24, enc('ftypavif'), new Array(8).fill(0))), 'image/avif')
+  assert.equal(sniffMime(bytes(0, 0, 0, 24, enc('ftypmif1'), 0, 0, 0, 0, enc('avif'), 0, 0, 0, 0)), 'image/avif')
+  for (const brand of ['heic', 'heix', 'mif1', 'msf1']) {
+    assert.equal(sniffMime(bytes(0, 0, 0, 24, enc(`ftyp${brand}`), 0, 0, 0, 0, enc('mif1heic'))), 'image/heic', brand)
+  }
   assert.equal(sniffMime(bytes(enc('hello world, not an image'))), null)
 })
 
@@ -115,6 +119,8 @@ test('classifyUpload rejects oversize animations and videos with a useful messag
 test('classifyUpload rejects what cannot be a wallpaper', () => {
   assert.ok('error' in classifyUpload(bytes(enc('just some text here')), 'text/plain', 20))
   assert.ok('error' in classifyUpload(bytes(enc('<svg xmlns="x"></svg>')), 'image/svg+xml', 20))
+  const heic = classifyUpload(bytes(0, 0, 0, 16, enc('ftypheic'), 0, 0, 0, 0), 'image/heic', 16)
+  assert.match('error' in heic ? heic.error : '', /HEIC photos can’t be used here/)
 })
 
 test('tooSmall: the shorter side decides', () => {
