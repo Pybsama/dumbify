@@ -541,6 +541,15 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('.df-signin').count(), 0)
   })
 
+  test('a page with no view says so, and opens in normal YouTube', async () => {
+    const p = await h.youtube('/hashtag/joinery', { waitFor: '.df-404' })
+    assert.equal(await p.locator('.df-404-msg').textContent(), 'Dumbify has no view for this page')
+    assert.equal(await p.locator('.df-404 a').getAttribute('href'), '/')
+    await p.click('.df-404 button')
+    await p.waitForSelector('.df-return')
+    assert.equal(new URL(p.url()).pathname, '/hashtag/joinery')
+  })
+
   test('a popped-out player is left to YouTube', async () => {
     // Pop-out extensions open /embed/<id> in a window of its own; the reading view took
     // it over and sent it to the home page (#68).

@@ -20,7 +20,7 @@ function redirectToWatch(): boolean {
 
 function sync(nav: NavigationState) {
   if (redirectToWatch()) return
-  // Every route but /watch - 'unknown' too, which it turns into a 404 or a redirect - is the feed.
+  // Every route but /watch - 'unknown' too, which it turns into a message - is the feed.
   const next = nav.route === 'watch' ? watchPageFeature : homeFeedFeature
   if (page) {
     // YouTube moved by itself, and the page's scripts still describe the first address.

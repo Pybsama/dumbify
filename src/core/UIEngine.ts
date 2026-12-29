@@ -297,6 +297,16 @@ export function renderNotFound(detail?: string) {
   ))
 }
 
+/** A real YouTube page - a post, a clip, account settings - that Dumbify doesn't draw. */
+export function renderNoView() {
+  content.append(h('div', { class: 'df-404' },
+    h('div', { class: 'df-page-icon' }, icon('info')),
+    h('p', { class: 'df-404-msg', text: 'Dumbify has no view for this page' }),
+    h('button', { class: 'df-btn df-btn-primary', type: 'button', onclick: useNormalYouTube }, 'Open it in normal YouTube'),
+    h('a', { class: 'df-btn', href: '/' }, icon('home'), 'Home'),
+  ))
+}
+
 // Signed-out gate: replaces the layout, since none of the features can render anything
 // useful without a session. The wallpaper stays - it is the reader's, not YouTube's.
 export function renderSignedOut() {

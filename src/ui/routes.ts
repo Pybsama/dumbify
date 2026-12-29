@@ -19,7 +19,7 @@ export const ROUTE_NAMES: Record<Route, string> = {
   playlists: 'Playlists',
   playlist: 'Playlist',
   channel: 'Channel',
-  unknown: 'Not found',
+  unknown: 'Not available',
 }
 
 export const ROUTE_ICONS: Record<Route, IconName> = {
