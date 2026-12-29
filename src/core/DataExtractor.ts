@@ -810,7 +810,9 @@ export async function fetchFreshData(route: string): Promise<{ videos: Video[]; 
 export async function fetchSearchResults(query: string): Promise<PageResult> {
   log(`=== fetchSearchResults: "${query}" ===`)
   if (!query.trim()) return emptyPageResult()
-  const d = await fetchInitialData(`/results?search_query=${encodeURIComponent(query)}`, 'search')
+  // YouTube's own filter and sort choices, for a link that carries them.
+  const sp = new URLSearchParams(location.search).get('sp')
+  const d = await fetchInitialData(`/results?search_query=${encodeURIComponent(query)}${sp ? `&sp=${encodeURIComponent(sp)}` : ''}`, 'search')
   if (!d) return emptyPageResult()
   const videos = extractFromData(d)
   // extractChannelsFromData used to re-run extractSearchItems (and its full recursive

@@ -419,6 +419,17 @@ describe('reading view', { skip }, () => {
     assert.deepEqual(again, [])
   })
 
+  test('a search link keeps its filter when the results are asked for again', async () => {
+    const p = await h.context.newPage()
+    // A page with no results of its own, so they have to be fetched.
+    await p.route(/\/results\?(?!.*df=)/, (r) => r.fulfill({ contentType: 'text/html', body: homePage([]) }))
+    const [req] = await Promise.all([
+      p.waitForRequest(/\/results\?.*df=/),
+      p.goto('https://www.youtube.com/results?search_query=joinery&sp=EgIIAw%253D%253D'),
+    ])
+    assert.equal(new URL(req.url()).searchParams.get('sp'), 'EgIIAw%3D%3D')
+  })
+
   test('watch page: split layout puts comments beside the video', async () => {
     await h.setSettings({ ...V2, watchLayout: 'split' })
     const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-watch-title' })
