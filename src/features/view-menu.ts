@@ -21,6 +21,17 @@ export function save(patch: Partial<DumbifySettings>) {
   setSettings(patch).catch((err) => showToast(err instanceof Error ? err.message : 'Couldn’t save that change'))
 }
 
+// Choices to come back to, kept with the page: a quick switch forgets them otherwise.
+export const LAST_WIDTH = 'dumbify:page-width'
+
+export function remember(key: string, value: string) {
+  try { localStorage.setItem(key, value) } catch { /* storage blocked */ }
+}
+
+export function recall(key: string): string | null {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
 export function openOptions() {
   try {
     chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' })
@@ -108,7 +119,7 @@ function buildMenu(): { menu: HTMLElement; unsubscribe: () => void } {
   ], (v) => save({ watchLayout: v }))
   menu.appendChild(row('layout', 'Layout', (root.dataset.route === 'watch' ? watch : feed).el))
 
-  const width = switchButton('Full width', false, (on) => save({ pageWidth: on ? 'full' : 'standard' }))
+  const width = switchButton('Full width', false, (on) => save({ pageWidth: on ? 'full' : recall(LAST_WIDTH) === 'narrow' ? 'narrow' : 'standard' }))
   menu.appendChild(row('width', 'Full width', width))
 
   const sidebarSeg = segmented<DumbifySettings['sidebar']>('Sidebar', [

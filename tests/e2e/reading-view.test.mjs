@@ -372,6 +372,35 @@ describe('reading view', { skip }, () => {
     await wall.waitFor()
   })
 
+  test('Dark mode twice gives Auto back, and Full width twice gives Narrow back', async () => {
+    await h.setSettings({ ...V2, mode: 'auto', pageWidth: 'narrow' })
+    const p = await h.youtube('/')
+    const saved = (key, value) => h.until(async () => (await h.getSettings())[key] === value, { what: `${key} ${value}` })
+    const dark = p.locator('.df-sidebar-foot [role="switch"]')
+    await h.until(async () => (await rootAttr(p, 'width')) === 'narrow', { what: 'narrow page' })
+    await dark.click()
+    await saved('mode', 'dark')
+    await h.until(async () => (await rootAttr(p, 'scheme')) === 'dark')
+    await dark.click()
+    await saved('mode', 'auto')
+
+    await p.click('.df-topbar [aria-label="View options"]')
+    const full = p.locator('.df-menu [aria-label="Full width"]')
+    await full.click()
+    await saved('pageWidth', 'full')
+    await full.click()
+    await saved('pageWidth', 'narrow')
+
+    // A mode picked outright is not Auto, whatever came before.
+    await h.patchSettings({ mode: 'light' })
+    await h.until(async () => (await rootAttr(p, 'scheme')) === 'light')
+    await dark.click()
+    await saved('mode', 'dark')
+    await h.until(async () => (await rootAttr(p, 'scheme')) === 'dark')
+    await dark.click()
+    await saved('mode', 'light')
+  })
+
   test('view menu: quick clicks on the size stepper are each a step', async () => {
     await h.setSettings({ ...V2, fontSize: 20 })
     const p = await h.youtube('/')
