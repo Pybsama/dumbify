@@ -430,6 +430,41 @@ describe('reading view', { skip }, () => {
     assert.equal(new URL(req.url()).searchParams.get('sp'), 'EgIIAw%3D%3D')
   })
 
+  test('a page that fails to load says so, and Try again loads it', async () => {
+    const p = await h.context.newPage()
+    p.setDefaultTimeout(5000)
+    const empty = { contentType: 'text/html', body: homePage([]) }
+    for (const path of ['/', '/feed/subscriptions', '/feed/playlists', '/results?search_query=joinery', '/playlist?list=PLevening', '/channel/UCworkshopnotes000000001']) {
+      await p.unrouteAll()
+      let online = false
+      await p.route('https://www.youtube.com/**', (r) => {
+        if (r.request().resourceType() === 'document') return r.fulfill(empty)
+        if (!online) return r.abort()
+        return r.request().url().includes('/youtubei/') ? r.fulfill({ json: {} }) : r.fulfill(empty)
+      })
+      await p.goto(`https://www.youtube.com${path}`)
+      await p.waitForSelector('#df-feed .df-empty')
+      assert.equal(await p.locator('.df-empty-title').textContent(), 'Couldn’t load this', path)
+      online = true
+      await p.getByRole('button', { name: 'Try again' }).click()
+      await h.until(async () => (await p.locator('.df-empty-title').textContent()) !== 'Couldn’t load this', { what: `${path} to load` })
+      assert.equal(await p.locator('#df-feed[aria-busy]').count(), 0)
+    }
+  })
+
+  test('a channel’s playlists that fail to load can be asked for again', async () => {
+    const p = await h.context.newPage()
+    p.setDefaultTimeout(5000)
+    let online = false
+    await p.route('**/channel/**', (r) => (!online && r.request().url().includes('/playlists') ? r.abort() : r.fulfill({ contentType: 'text/html', body: homePage() })))
+    await p.goto('https://www.youtube.com/channel/UCworkshopnotes000000001')
+    await p.getByRole('tab', { name: 'Playlists' }).click()
+    await p.locator('.df-empty-title', { hasText: 'Couldn’t load this' }).waitFor()
+    online = true
+    await p.getByRole('button', { name: 'Try again' }).click()
+    await p.locator('.df-empty-title', { hasText: 'No playlists to show' }).waitFor()
+  })
+
   test('watch page: split layout puts comments beside the video', async () => {
     await h.setSettings({ ...V2, watchLayout: 'split' })
     const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-watch-title' })

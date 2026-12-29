@@ -1,7 +1,7 @@
 import type { Feature, NavigationState, Video, Channel, Route } from '../types'
-import { content, renderNotFound, sheet, onAppearance, emptyState, showToast } from '../core/UIEngine'
+import { content, renderNotFound, sheet, onAppearance, emptyState, failedState, showToast } from '../core/UIEngine'
 import { extractPageError, extractPageVideosWithContinuation, fetchFreshData, fetchBrowseContinuation, fetchSearchContinuation, fetchSearchResults, fetchChannelPage, fetchChannelPlaylists, fetchUserPlaylists, fetchPlaylistPage, setChannelSubscription } from '../core/DataExtractor'
-import type { SearchItem, PlaylistItem } from '../core/DataExtractor'
+import type { FeedPage, SearchItem, PlaylistItem } from '../core/DataExtractor'
 import { navigateTo, linkTo } from '../core/PageManager'
 import { wantsNewTab } from '../core/links'
 import { h, avatar } from '../ui/dom'
@@ -390,6 +390,20 @@ function updateShortsCount(box: HTMLElement) {
   box.querySelector('.df-shorts-count')!.textContent = n === 1 ? '1 short' : `${n} shorts`
 }
 
+async function fetchPage(nav: NavigationState): Promise<FeedPage | null> {
+  switch (nav.route) {
+    case 'home': return extractPageVideosWithContinuation()
+    case 'search': return fetchSearchResults(nav.searchQuery ?? '')
+    case 'channel': return fetchChannelPage(nav.channelId ?? '')
+    case 'playlist': return fetchPlaylistPage(nav.playlistId ?? '')
+    case 'playlists': {
+      const playlists = await fetchUserPlaylists()
+      return playlists && { videos: [], token: null, playlists }
+    }
+    default: return fetchFreshData(nav.route)
+  }
+}
+
 let stopFeed: (() => void) | null = null
 
 export const homeFeedFeature: Feature = {
@@ -424,7 +438,6 @@ export const homeFeedFeature: Feature = {
     const head = tableHead()
     head.hidden = !showsVideos
     const list = h('div', { id: 'df-feed', class: 'df-item-list', 'aria-busy': 'true' })
-    list.appendChild(skeletonRows())
     content.append(head, list)
 
     let continuationToken: string | null = null
@@ -439,7 +452,7 @@ export const homeFeedFeature: Feature = {
     let aboutEl: HTMLElement | null = null
     let tabsEl: HTMLElement | null = null
     let currentTab = 'videos'
-    let playlists: Promise<PlaylistItem[]> | null = null
+    let playlists: Promise<PlaylistItem[] | null> | null = null
     let historyBucket: string | null = null
     let historyGroup: HTMLElement | null = null
     let historyCount: HTMLElement | null = null
@@ -642,9 +655,12 @@ export const homeFeedFeature: Feature = {
 
     async function loadPlaylists() {
       list.replaceChildren(skeletonRows(5))
-      playlists ??= fetchChannelPlaylists(nav.channelId ?? '').catch(() => [])
+      playlists ??= fetchChannelPlaylists(nav.channelId ?? '').catch(() => null)
       const items = await playlists
-      if (!cancelled && currentTab === 'playlists') renderPlaylists(items)
+      if (!items) playlists = null
+      if (cancelled || currentTab !== 'playlists') return
+      if (items) renderPlaylists(items)
+      else list.replaceChildren(failedState(loadPlaylists))
     }
 
     function setTab(tab: string) {
@@ -701,8 +717,8 @@ export const homeFeedFeature: Feature = {
           ? await fetchSearchContinuation(continuationToken!)
           : await fetchBrowseContinuation(continuationToken!)
         if (cancelled) return
-        continuationToken = result.token
-        added = 'items' in result ? appendSearchItems(result.items) : appendVideos(result.videos)
+        continuationToken = result?.token ?? null
+        added = result?.items ? appendSearchItems(result.items) : appendVideos(result?.videos ?? [])
         // A fetch that yields nothing new means we are at the end of what this route
         // can page through. Stop, rather than letting the unchanged page height keep
         // the bottom-of-feed check true and refetch on every further scroll event.
@@ -719,31 +735,28 @@ export const homeFeedFeature: Feature = {
       fillWindow()
     }
 
+    function showFailed() {
+      finishLoading()
+      list.replaceChildren(failedState(load))
+    }
+
+    const load = () => { doLoad().catch(() => { if (!cancelled) showFailed() }) }
+
     async function doLoad() {
-      let videos: Video[] = []
-      if (nav.route === 'home') {
-        const result = await extractPageVideosWithContinuation()
-        videos = result.videos
-        continuationToken = result.continuation
-      } else if (nav.route === 'search') {
-        const result = await fetchSearchResults(nav.searchQuery ?? '')
-        videos = result.videos
-        continuationToken = result.continuation
-        if (cancelled) return
-        featuredChannelId = result.channels[0]?.id ?? null
-        if (featuredChannelId) head.before(renderChannelCard(result.channels[0], true))
-        if (result.items?.length) {
-          appendSearchItems(result.items)
-          finishFirstPage()
-          return
-        }
-      } else if (nav.route === 'channel') {
-        const result = await fetchChannelPage(nav.channelId ?? '')
-        if (cancelled) return
-        const channelName = result.channel?.name || result.videos[0]?.channel || 'Channel'
-        const channel = result.channel ?? {
+      list.setAttribute('aria-busy', 'true')
+      list.replaceChildren(skeletonRows())
+      const page = await fetchPage(nav)
+      if (cancelled) return
+      if (!page) return showFailed()
+      continuationToken = page.token
+      if (page.playlists) {
+        renderPlaylists(page.playlists)
+        return
+      }
+      if (nav.route === 'channel') {
+        const channel = page.channel ?? {
           id: nav.channelId ?? '',
-          name: channelName,
+          name: page.videos[0]?.channel || 'Channel',
           handle: '',
           subscribers: '',
           videoCount: '',
@@ -752,41 +765,23 @@ export const homeFeedFeature: Feature = {
         }
         setCrumbs(channel.name)
         document.title = `${channel.name} · Dumbify`
-        renderChannelHead(channel, result.videos, head)
+        renderChannelHead(channel, page.videos, head)
         renderChannelTabs(head)
         renderChannelAbout(channel, head)
-        videos = result.videos
-        continuationToken = result.continuation
-      } else if (nav.route === 'playlists') {
-        const items = await fetchUserPlaylists()
-        if (cancelled) return
-        renderPlaylists(items)
-        return
-      } else if (nav.route === 'playlist') {
-        const playlistId = nav.playlistId ?? ''
-        const result = await fetchPlaylistPage(playlistId)
-        if (cancelled) return
-        if (result.title) {
-          content.querySelector('.df-page-title')!.textContent = result.title
-          setCrumbs(result.title)
-          document.title = `${result.title} · Dumbify`
-        }
-        videos = result.videos
-        continuationToken = result.token
-      } else {
-        const result = await fetchFreshData(nav.route)
-        videos = result?.videos ?? []
-        continuationToken = result?.token ?? null
+      } else if (page.title) {
+        content.querySelector('.df-page-title')!.textContent = page.title
+        setCrumbs(page.title)
+        document.title = `${page.title} · Dumbify`
+      }
+      const featured = page.items?.find((i) => i.kind === 'channel')?.channel
+      if (featured) {
+        featuredChannelId = featured.id
+        head.before(renderChannelCard(featured, true))
       }
 
-      if (cancelled) return
-
-      if (videos.length) {
-        appendVideos(videos)
-      } else {
-        showEmpty()
-      }
-
+      if (page.items?.length) appendSearchItems(page.items)
+      else if (page.videos.length) appendVideos(page.videos)
+      else showEmpty()
       finishFirstPage()
     }
 
@@ -799,7 +794,7 @@ export const homeFeedFeature: Feature = {
       offAppearance()
     }
 
-    doLoad().catch(() => { if (!cancelled) showEmpty() })
+    load()
   },
 
   unmount() {

@@ -1038,7 +1038,7 @@ function renderPlaylistPanel() {
       loadMore.disabled = true
       loadMore.textContent = 'Loading…'
       const result = await fetchBrowseContinuation(playlistToken)
-      if (!result.videos.length) {
+      if (!result?.videos.length) {
         // Nothing more to page through - say so rather than sitting on "Loading…".
         playlistToken = null
         loadMore.remove()
@@ -1062,7 +1062,7 @@ function renderPlaylistPanel() {
 async function loadPlaylistSidebar(playlistId: string, currentVideoId: string) {
   playlistCurrentId = currentVideoId
   const result = await fetchPlaylistPage(playlistId)
-  if (!playlistPanel?.isConnected) return
+  if (!result || !playlistPanel?.isConnected) return
   playlistVideos = result.videos
   playlistTitle = result.title
   playlistToken = result.token
