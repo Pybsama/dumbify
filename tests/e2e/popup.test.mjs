@@ -43,6 +43,17 @@ describe('popup', { skip }, () => {
     await h.until(async () => (await h.getSettings())?.font === 'serif')
   })
 
+  test('Report a problem opens the issues page', async () => {
+    const p = await h.popup()
+    assert.ok(await p.locator('.pop-footer').evaluate((el) => el.scrollWidth <= el.clientWidth), 'the footer fits')
+    await p.evaluate(() => {
+      chrome.tabs.create = ({ url }) => { window.opened = url }
+      window.close = () => {}
+    })
+    await p.locator('.pop-footer button', { hasText: 'Report a problem' }).click()
+    assert.equal(await p.evaluate(() => window.opened), 'https://github.com/ednrb/dumbify/issues')
+  })
+
   test('off hides the controls and says what off means', async () => {
     const p = await h.popup()
     await p.locator('.pop-header [role="switch"]').click()

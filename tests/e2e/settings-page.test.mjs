@@ -586,6 +586,11 @@ describe('settings page', { skip }, () => {
     assert.deepEqual((await h.getUploads()).map((u) => u.id), ['up-kept'])
   })
 
+  test('About links to where problems are reported', async () => {
+    const o = await h.options('#about')
+    assert.equal(await o.locator('#about a', { hasText: 'Report a problem' }).getAttribute('href'), 'https://github.com/ednrb/dumbify/issues')
+  })
+
   test('the master switch turns the reading view off and back on', async () => {
     const o = await h.options()
     const registered = () => h.sw.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length)

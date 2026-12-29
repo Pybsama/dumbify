@@ -10,7 +10,7 @@ import { paintFromCache, themePage } from '../ui/page-theme'
 import { h } from '../ui/dom'
 import { brandMark, icon } from '../ui/icons'
 import { accentPicker, radios, segmented, showWhen, toggle } from '../ui/controls'
-import { RATE_URL } from '../ui/rate'
+import { ISSUES_URL, RATE_URL } from '../ui/rate'
 
 paintFromCache()
 
@@ -152,6 +152,7 @@ async function main() {
 
   const footer = h('footer', { class: 'pop-footer' },
     h('button', { class: 'btn', type: 'button', onclick: () => openSettings() }, icon('sliders'), 'All settings'),
+    h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => { chrome.tabs.create({ url: ISSUES_URL }); window.close() } }, 'Report a problem'),
     h('button', {
       class: 'btn btn-quiet', type: 'button', title: 'Rate Dumbify',
       onclick: () => { chrome.tabs.create({ url: RATE_URL }); window.close() },

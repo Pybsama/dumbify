@@ -14,7 +14,7 @@ import { h } from '../ui/dom'
 import { icon } from '../ui/icons'
 import { cardGroup, checkboxChips, colorChoice, accentPicker, radios, row, segmented, showWhen, slider, toggle } from '../ui/controls'
 import { MAC, shortcutLabel } from '../ui/routes'
-import { RATE_URL } from '../ui/rate'
+import { ISSUES_URL, RATE_URL } from '../ui/rate'
 import { confirmDialog, groupTitle, section, toast } from './feedback'
 
 type S = DumbifySettings
@@ -425,11 +425,12 @@ export function backupSection(store: SettingsStore): HTMLElement {
 
 export function aboutSection(): HTMLElement {
   const version = chrome.runtime.getManifest().version
-  const link = (href: string, iconName: 'star' | 'code' | 'shield', text: string) =>
+  const link = (href: string, iconName: 'info' | 'star' | 'code' | 'shield', text: string) =>
     h('a', { class: 'btn', href, target: '_blank', rel: 'noopener noreferrer' }, icon(iconName), text)
   const credits = [...new Set(THEMES.map((t) => t.credit).filter(Boolean))].join(', ')
   return section('about', 'info', 'About', `Dumbify ${version} - a calm, text-first YouTube.`,
     h('div', { class: 'links about-links' },
+      link(ISSUES_URL, 'info', 'Report a problem'),
       link(RATE_URL, 'star', 'Rate Dumbify'),
       link(REPO_URL, 'code', 'Source code'),
       link(`${REPO_URL}/blob/main/PRIVACY.md`, 'shield', 'Privacy'),
