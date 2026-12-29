@@ -5,7 +5,8 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { launch } from './harness.mjs'
-import { commentsPage, watchPage } from './fixtures.mjs'
+import { homePage, watchPage } from './fixtures.mjs'
+import { LOOKS, lookPatch } from '../../src/core/looks.ts'
 import { DEFAULT_SETTINGS } from '../../src/core/settings.ts'
 
 const out = resolve(process.argv[2] ?? 'store')
@@ -14,26 +15,26 @@ const light = { ...DEFAULT_SETTINGS, mode: 'light' }
 const dark = { ...DEFAULT_SETTINGS, mode: 'dark' }
 const base64 = (path) => readFileSync(path).toString('base64')
 
-// The video in the player: a drawn dovetail joint, in place of the fixture's empty screen.
-const VIDEO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-  <defs><linearGradient id="w" x2="0" y2="1"><stop stop-color="#e9c591"/><stop offset="1" stop-color="#cf9f63"/></linearGradient>
-  <linearGradient id="d" x2="0" y2="1"><stop stop-color="#9a5f38"/><stop offset="1" stop-color="#6f4024"/></linearGradient></defs>
-  <rect width="1600" height="900" fill="#2c3a38"/><rect y="700" width="1600" height="200" fill="#22302e"/>
-  <rect x="700" y="210" width="640" height="490" fill="url(#d)"/>
-  <path fill="url(#w)" d="M260 210H700V270L920 230V390L700 350V560L920 520V680L700 640V700H260Z"/>
-  <g fill="none" stroke-width="4"><path stroke="#b98a50" d="M260 310C420 290 560 330 880 308M260 455C420 435 540 475 690 455M260 600C420 620 600 580 880 603"/>
-  <path stroke="#5d341c" d="M960 310C1080 290 1200 330 1340 308M730 455C960 435 1180 475 1340 452M960 600C1080 620 1210 580 1340 602"/></g></svg>`
-const COMMENTS = [
-  { id: 'a', author: '@MaraLindqvist', text: 'Beautifully explained. This is the one that finally made it click for me.' },
-  { id: 'b', author: '@tomás', text: 'No music, no jump cuts, just the work. More of this please.' },
-  { id: 'c', author: '@PriyaK', text: 'Watched this twice. Going to try it myself this weekend.' },
-]
+// Real videos from open projects and public bodies, as YouTube listed them on 29 December 2026.
+const VIDEOS = [
+  ['YE7VzlLtp-4', 'Big Buck Bunny', 'Blender', 'UCSMOQeBJ2RAnuFungnQOxLg', '9M views', '18 years ago', '9:57'],
+  ['_T8cn2J13-4', 'How We Are Going to the Moon - 4K', 'NASA', 'UCLA_DiR1FfKNvjuUpBHmylQ', '11M views', '7 years ago', '5:31'],
+  ['WhWc3b3KhnY', 'Spring - Blender Open Movie', 'Blender Studio', 'UCz75RVbH8q2jdBJ4SnwuZZQ', '11M views', '7 years ago', '7:45'],
+  ['iTHUUjTA-LI', 'Seeing Earth as Only NASA Can', 'NASA', 'UCLA_DiR1FfKNvjuUpBHmylQ', '1M views', '1 year ago', '1:24'],
+  ['xAcTmDO6NTI', 'Lecture 1: Introduction to CS and Programming Using Python', 'MIT OpenCourseWare', 'UCEBb1b_L6zDS3xTUrIALZOw', '2.6M views', '2 years ago', '1:03:30'],
+].map(([id, title, channel, channelId, views, published, duration]) => ({ id, title, channel, channelId, views, published, duration }))
+// A frame of the film, (c) 2008 Blender Foundation / www.bigbuckbunny.org, CC BY 3.0. Fetched, to keep it out of the repo.
+const frame = await fetch('https://i.ytimg.com/vi/aqz-KE-bpKQ/maxres1.jpg')
+if (!frame.ok) throw new Error(`no video frame: ${frame.status}`)
+const still = Buffer.from(await frame.arrayBuffer()).toString('base64')
 
 const h = await launch({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })
-await h.context.route('**/youtubei/**', (r) => r.fulfill({ json: commentsPage(COMMENTS) }))
+await h.context.route('https://www.youtube.com/', (r) => r.fulfill({ contentType: 'text/html', body: homePage(VIDEOS) }))
 await h.context.route('**/watch?*', (r) => r.fulfill({
   contentType: 'text/html',
-  body: watchPage().replace(/background: radial-gradient.*?72%\)/, `background: url(data:image/svg+xml;base64,${Buffer.from(VIDEO).toString('base64')}) center / cover`),
+  body: watchPage(VIDEOS[0]).replace('1204331', '9070967').replace('2026-09-21', '2008-05-29')
+    .replace('Six joints, no nails, no glue.', 'Support Blender and open movie productions at https://studio.blender.org')
+    .replace(/background: radial-gradient.*?72%\)/, `background: url(data:image/jpeg;base64,${still}) center / cover`),
 }))
 
 const raw = {}
@@ -56,9 +57,11 @@ const CSS = `
 * { box-sizing: border-box; margin: 0 }
 body { height: 100vh; background: #e9e5da; color: #2b2925; overflow: hidden; font-family: 'Inter Tight', system-ui, sans-serif; -webkit-font-smoothing: antialiased }
 h1 { position: absolute; top: 40px; width: 100%; text-align: center; font-size: 44px; font-weight: 500; line-height: 1.2; letter-spacing: -.02em }
+p { position: absolute; font-size: 25px; line-height: 1.4 }
 .win { position: absolute; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgb(0 0 0 / .14), 0 24px 50px -20px rgb(0 0 0 / .3) }
 .win img { display: block; width: 100% }
 .bar { height: 30px; display: flex; align-items: center; justify-content: center; font-size: 13px; background: #efece4; color: #4a4740 }
+.bar b { font-size: 17px; font-weight: 500 }
 .bar.dark { background: #1d1c1a; color: #b9b5ab }
 .bar i { position: absolute; left: 14px; width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; box-shadow: 18px 0 #febc2e, 36px 0 #28c840 }
 .name { position: absolute; display: flex; align-items: center; font-weight: 500; letter-spacing: -.035em }
@@ -85,28 +88,23 @@ const slide = (name, text, body) => render(name, `<h1>${text}</h1>${body}`)
 try {
   await capture('light', light, '/', 900, 590)
   await capture('dark', dark, '/', 900, 590)
-  await capture('home', light, '/', 1050, 590)
-  await capture('minimal', { ...light, level: 'minimal' }, '/', 1050, 590, '.df-search-input')
+  await capture('minimal', { ...light, level: 'minimal' }, '/', 900, 590, '.df-search-input')
   // The player takes a few seconds to move into the page.
-  await capture('watch', { ...dark, watchLayout: 'split' }, '/watch?v=vid00000000', 1180, 663, '.df-watch-side .df-comment', { wait: 4000 })
-
-  await h.setSettings(light)
-  const options = await h.options()
-  await grab(options, 'settings', 1180, 663, '.looks')
-  await options.setViewportSize({ width: 1120, height: 629 })
-  await options.click('a[href="#about"]')
-  await grab(options, 'about', 1120, 629, '.looks')
+  await capture('watch', light, '/watch?v=YE7VzlLtp-4', 1050, 590, '.df-watch-title', { wait: 4000 })
+  const library = { ...light, ...lookPatch(LOOKS.find((l) => l.id === 'library'), light), density: 'comfortable' }
+  await capture('library', library, '/', 1050, 590)
   await grab(await h.popup(), 'popup', 348, 100, '.pop-header', { fullPage: true }) // fullPage then fits the content
 
   await slide('1-cover', 'Make YouTube whatever you want',
     win('dark', 'right: 115px; top: 124px; width: 800px', night) + win('light', 'left: 115px; top: 190px; width: 800px'))
-  await slide('2-home', 'Just titles. No thumbnails.', win('home', full))
-  await slide('3-minimal', 'Minimal view: just a search box', win('minimal', full))
-  await slide('4-watch', 'A quieter place to watch', win('watch', full, night))
-  await slide('5-private', 'Private. No trackers. No ads. Free.', win('about', full, { title: 'Dumbify settings' }))
-  await slide('6-settings', 'Change how everything looks', win('settings', full, { title: 'Dumbify settings' }))
-  await slide('7-popup', 'Quick changes from the toolbar', win('home', full)
+  await slide('2-modes', 'Choose between two modes', win('light', 'left: 50px; top: 124px; width: 740px', { title: '<b>Calm</b>' })
+    + win('minimal', 'right: 50px; top: 306px; width: 620px', { title: '<b>Minimal</b>' }))
+  await slide('3-watch', 'Just the video you came for', win('watch', full))
+  await slide('4-customize', 'Infinitely customizable', win('library', full)
     + `<div class="win" style="right: 125px; top: 170px; width: 340px"><img src="${raw.popup}"></div>`)
+  await slide('5-private', 'Completely private, completely free',
+    `<p style="top: 108px; width: 100%; text-align: center">Dumbify has no ads, no trackers and no account.<br>Your settings stay on your device.</p>
+    ${win('dark', 'left: 115px; top: 220px; width: 1050px', night)}`)
 
   const name = (style, size) => `<div class="name" style="${style}; font-size: ${size}px; gap: ${size * 0.3}px">
     <img src="data:image/png;base64,${base64('assets/icon-master.png')}" height="${size * 1.1}">Dumbify</div>`
@@ -114,7 +112,7 @@ try {
   await render('promo-small-440x280', name('left: 0; right: 0; top: 26px; justify-content: center', 34)
     + win('light', 'zoom: .45; left: 89px; top: 200px; width: 800px'), 440, 280)
   await render('promo-marquee-1400x560', name('left: 80px; top: 200px', 68)
-    + '<p style="position: absolute; left: 80px; top: 300px; font-size: 25px; line-height: 1.4">Make YouTube whatever you want.<br>Private. No trackers. No ads. Free.</p>'
+    + '<p style="left: 80px; top: 300px">Make YouTube whatever you want.<br>Completely private, completely free.</p>'
     + win('light', 'left: 540px; top: 60px; width: 800px'), 1400, 560)
 
   console.log('page errors:', h.errors)

@@ -92,7 +92,10 @@ Free forever, and open source under GPL-3.0: github.com/ednrb/dumbify
 | Extension logo (1:1, 300×300) | `edge/logo-300x300.png` |
 | Small promotional tile (440×280) | `promo-small-440x280.png` |
 | Large promotional tile (1400×560) | `promo-marquee-1400x560.png` |
-| Screenshots (max 6, 1280×800), in this order | `1-cover.png` … `6-settings.png` |
+| Screenshots (max 6, 1280×800), in this order | `1-cover.png` … `5-private.png` |
+
+The film frame in `3-watch.png` is from *Big Buck Bunny*, (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org,
+under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 **YouTube video URL**: leave empty for now. The promo's outro says "Free for Chrome and
 Firefox", which names other browsers (policy 1.1.2). Add an Edge-safe cut later.
