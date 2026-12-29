@@ -186,6 +186,21 @@ describe('settings page', { skip }, () => {
     await h.until(async () => (await settings())?.fontSize === 27, { what: 'saved on release' })
   })
 
+  test('a slider’s value is written only when it changes', async () => {
+    const o = await h.options('#appearance')
+    await o.evaluate(() => {
+      window.writes = 0
+      const seen = new MutationObserver((list) => { window.writes += list.length })
+      for (const el of document.querySelectorAll('output')) seen.observe(el, { childList: true })
+    })
+    await o.locator('.pick-card', { hasText: 'Sepia' }).click()
+    await h.until(async () => (await settings())?.lightTheme === 'sepia', { what: 'theme saved' })
+    assert.equal(await o.evaluate(() => window.writes), 0)
+    await h.patchSettings({ fontSize: 25 })
+    await h.until(async () => (await o.locator('input[aria-label="Text size"]').inputValue()) === '25', { what: 'slider to follow' })
+    assert.equal(await o.evaluate(() => window.writes), 1)
+  })
+
   test('an animated GIF is stored as-is, with a still poster', async () => {
     const o = await h.options('#wallpaper')
     await upload(o, 'loop.gif', 'image/gif', tinyAnimatedGif(640, 360))

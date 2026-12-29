@@ -92,14 +92,13 @@ export function slider(
     'aria-label': opts.label,
   })
   const out = h('output', { class: 'range-value' })
-  const paintFill = () => {
-    const pct = ((Number(input.value) - opts.min) / (opts.max - opts.min)) * 100
-    input.style.setProperty('--fill', `${pct}%`)
+  const paint = (v: number) => {
+    out.textContent = opts.format(v)
+    input.style.setProperty('--fill', `${((v - opts.min) / (opts.max - opts.min)) * 100}%`)
   }
   input.addEventListener('input', () => {
     const v = Number(input.value)
-    out.textContent = opts.format(v)
-    paintFill()
+    paint(v)
     store.preview(opts.set(v))
   })
   const save = () => void store.commit(opts.set(Number(input.value)))
@@ -108,9 +107,10 @@ export function slider(
   input.addEventListener('pointerup', save)
   store.subscribe((s) => {
     const v = opts.get(s)
+    // A screen reader reads an <output> aloud each time it is written, changed or not.
+    if (out.textContent === opts.format(v)) return
     input.value = String(v)
-    out.textContent = opts.format(v)
-    paintFill()
+    paint(v)
   })
   return h('div', { class: 'range-wrap' }, input, out)
 }
