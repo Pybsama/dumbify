@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { feedContinuation, sampleVideos, subscriptionsPage } from './fixtures.mjs'
+import { feedContinuation, homePage, sampleVideos, subscriptionsPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -360,6 +360,24 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('#df-feed .df-empty').count(), 0)
     await p.getByRole('button', { name: 'All', exact: true }).click()
     assert.equal(await rows.count(), 61)
+  })
+
+  test('requests act as the account and brand channel YouTube is switched to', async () => {
+    const p = await h.context.newPage()
+    const cfg = '"SESSION_INDEX":"2","DELEGATED_SESSION_ID":"brand-1","INNERTUBE_API_KEY"'
+    const html = homePage(sampleVideos(), 'page-two').replace('"INNERTUBE_API_KEY"', cfg)
+    // Once with the config in the page's markup, once only in its script's memory, which
+    // the background worker reads.
+    for (const body of [html, html.replace('ytcfg.set({', 'ytcfg.set (JSON.parse(JSON.stringify({').replace('});</script>', '})));</script>')]) {
+      await p.route('https://www.youtube.com/', (r) => r.fulfill({ contentType: 'text/html', body }))
+      const [req] = await Promise.all([p.waitForRequest('**/youtubei/**'), (async () => {
+        await p.goto('https://www.youtube.com/')
+        await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+        await p.locator('.df-sheet').evaluate((el) => { el.scrollTop = el.scrollHeight })
+      })()])
+      assert.equal(req.headers()['x-goog-authuser'], '2')
+      assert.equal(req.headers()['x-goog-pageid'], 'brand-1')
+    }
   })
 
   test('history groups by day, counts each day, and bundles Shorts without numbering them', async () => {

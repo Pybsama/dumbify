@@ -123,7 +123,9 @@ async function callInnerTube(endpoint: string, body: any): Promise<any> {
         'Content-Type': 'application/json',
         'X-Youtube-Client-Name': cfg.INNERTUBE_CLIENT_NAME === 'WEB' ? '1' : '2',
         'X-Youtube-Client-Version': cfg.INNERTUBE_CLIENT_VERSION || '2.20250101',
-        'X-Goog-AuthUser': '0',
+        // The account, and the brand channel, YouTube is switched to in this tab.
+        'X-Goog-AuthUser': String(cfg.SESSION_INDEX ?? '0'),
+        ...(cfg.DELEGATED_SESSION_ID ? { 'X-Goog-PageId': cfg.DELEGATED_SESSION_ID } : {}),
         ...(auth ? { Authorization: auth } : {}),
         ...(cfg.VISITOR_DATA ? { 'X-Goog-Visitor-Id': cfg.VISITOR_DATA } : {}),
         ...(cfg.ID_TOKEN ? { 'X-Youtube-Identity-Token': cfg.ID_TOKEN } : {}),
