@@ -140,6 +140,36 @@ export function historyPage(videos = sampleVideos(12)) {
   })
 }
 
+const continuation = (token) => ({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token } } } })
+
+/** YouTube's answer for one page of comments. Each is { id, text, author?, replies?, runs? }; replies come as `reply`. */
+export function commentsPage(comments, { token, reply = false } = {}) {
+  const items = comments.map((c) => {
+    const view = { commentViewModel: { commentKey: `key-${c.id}`, toolbarSurfaceKey: `tools-${c.id}` } }
+    if (reply) return view
+    return { commentThreadRenderer: {
+      commentViewModel: view,
+      ...(c.replies ? { replies: { commentRepliesRenderer: { contents: [continuation(`replies-${c.id}`)] } } } : {}),
+    } }
+  })
+  if (token) items.push(continuation(token))
+  return {
+    createCommentParams: 'create',
+    onResponseReceivedEndpoints: [{ appendContinuationItemsAction: { continuationItems: items } }],
+    frameworkUpdates: { entityBatchUpdate: { mutations: comments.flatMap((c) => [
+      { entityKey: `key-${c.id}`, payload: { commentEntityPayload: {
+        properties: { commentId: c.id, content: { content: c.text, commandRuns: c.runs }, publishedTime: '1 day ago' },
+        author: { displayName: c.author ?? '@someone' },
+        toolbar: { replyCount: String(c.replies ?? ''), likeCountLiked: '1', likeCountNotliked: '' },
+      } } },
+      { entityKey: `tools-${c.id}`, payload: { engagementToolbarSurfaceEntityPayload: {
+        likeCommand: { innertubeCommand: { performCommentActionEndpoint: { action: `like-${c.id}` } } },
+        replyCommand: { innertubeCommand: { createCommentReplyEndpoint: { createReplyParams: `reply-${c.id}` } } },
+      } } },
+    ]) } },
+  }
+}
+
 export function watchPage(v = sampleVideos()[0]) {
   const description = 'Six joints, no nails, no glue.\n\nIn this video we cut a kanawa tsugi by hand and look at why it holds.\n\nChapters\n0:00 Intro\n2:10 Marking out\n9:45 Cutting\n15:30 The reveal'
   return page({
@@ -152,7 +182,10 @@ export function watchPage(v = sampleVideos()[0]) {
       },
       microformat: { playerMicroformatRenderer: { publishDate: '2026-09-21T08:00:00-07:00' } },
     },
-    initialData: { contents: { twoColumnWatchNextResults: { results: { results: { contents: [] } } } } },
+    initialData: {
+      contents: { twoColumnWatchNextResults: { results: { results: { contents: [] } } } },
+      engagementPanels: [{ itemSectionRenderer: { header: { commentsHeaderRenderer: {} }, contents: [continuation('comments')] } }],
+    },
     // A player shaped like YouTube's: #movie_player with a <video> inside it, painted so a
     // screenshot shows where it went.
     body: `<div id="player"><div id="movie_player" class="html5-video-player" style="background: radial-gradient(circle at 30% 35%, #4a5160, #0d0e11 72%)"><video style="width:100%;height:100%"></video></div></div>`,

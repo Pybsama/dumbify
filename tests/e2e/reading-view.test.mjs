@@ -2,7 +2,7 @@
 import { describe, test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { built, launch, uploadKey } from './harness.mjs'
-import { feedContinuation, sampleVideos, subscriptionsPage } from './fixtures.mjs'
+import { commentsPage, feedContinuation, sampleVideos, subscriptionsPage } from './fixtures.mjs'
 
 const skip = !built() && 'run `npm run build` first'
 const V2 = { version: 2 }
@@ -430,6 +430,93 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('.df-comments').count(), 0)
     await p.setViewportSize({ width: 1280, height: 860 })
     await p.waitForSelector('.df-watch-side .df-comments')
+  })
+
+  // Opens a watch page whose comments answer from `answers`, keyed by continuation token or
+  // endpoint. Each is a body, null for a failed request, or a function returning either.
+  async function comments(answers) {
+    const p = await h.youtube('/', { waitFor: null })
+    p.setDefaultTimeout(5000)
+    const asked = []
+    await p.route('**/youtubei/v1/**', async (route) => {
+      const { continuation, commentText } = route.request().postDataJSON()
+      const key = continuation ?? new URL(route.request().url()).pathname.split('/').pop()
+      asked.push(commentText ? `${key}: ${commentText}` : key)
+      const answer = typeof answers[key] === 'function' ? await answers[key]() : answers[key]
+      if (answer === null) return route.fulfill({ status: 500, body: '' })
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer ?? {}) })
+    })
+    await p.goto('https://www.youtube.com/watch?v=vid00000000')
+    await p.click('.df-comments-btn')
+    return { p, asked, text: (sel) => p.locator(sel).allTextContents() }
+  }
+  const FIVE = Array.from({ length: 5 }, (_, i) => ({ id: `c${i}`, text: `Comment ${i}`, replies: 2 }))
+  const focused = (p) => p.evaluate(() => document.activeElement.closest('.df-comment, .df-comment-composer')?.textContent ?? document.activeElement.tagName)
+  const thread = (p, i) => p.locator('.df-comment-list > .df-comment').nth(i)
+
+  test('watch page: comments closed while loading are there when reopened (#78)', async () => {
+    let arrive
+    const { p, asked, text } = await comments({ comments: () => new Promise((r) => { arrive = () => r(commentsPage(FIVE)) }) })
+    await p.waitForSelector('text=Loading comments…')
+    await h.until(() => arrive, { what: 'the request' })
+    await p.click('.df-comments-btn')
+    arrive()
+    await p.waitForSelector('.df-comment', { state: 'attached' })
+    await p.click('.df-comments-btn')
+    assert.deepEqual(await text('.df-comment-text'), FIVE.map((c) => c.text))
+    assert.deepEqual(asked.filter((a) => a === 'comments'), ['comments'])
+  })
+
+  test('watch page: what is being typed outlives a failed post and other changes (#79)', async () => {
+    const { p, text } = await comments({ comments: commentsPage(FIVE), create_comment: null, 'replies-c1': commentsPage([{ id: 'r1', text: 'A reply' }], { reply: true }) })
+    await thread(p, 0).locator('text=Reply').click()
+    await p.keyboard.type('half a thought')
+    await thread(p, 1).locator('.df-comment-replies-toggle').click()
+    await p.waitForSelector('text=A reply')
+    await p.fill('.df-comment-composer textarea', 'A long comment')
+    await p.click('.df-comment-composer button')
+    await p.waitForSelector('text=Couldn’t post')
+    assert.equal(await p.inputValue('.df-comment-composer textarea'), 'A long comment')
+    // Closing the comments, or the box itself, keeps it as well.
+    for (const again of [p.locator('.df-comments-btn'), thread(p, 0).locator('.df-comment-actions button').last()]) {
+      await again.click()
+      await again.click()
+    }
+    assert.equal(await p.inputValue('.df-comment-reply-box textarea'), 'half a thought')
+    assert.equal((await text('.df-comment-text')).length, 6)
+  })
+
+  test('watch page: an answer to a reply shows in the thread, with the focus beside it (#80, #94)', async () => {
+    const { p, asked, text } = await comments({ comments: commentsPage(FIVE), 'replies-c4': commentsPage([{ id: 'r1', text: 'A reply' }], { reply: true }), create_comment_reply: { ok: 1 } })
+    const toggle = thread(p, 4).locator('.df-comment-replies-toggle')
+    await toggle.focus()
+    await p.keyboard.press('Enter')
+    await p.waitForSelector('text=A reply')
+    assert.equal(await toggle.evaluate((el) => el === document.activeElement), true)
+    assert.equal(await toggle.textContent(), 'Hide replies')
+    const reply = p.locator('.df-comment-reply')
+    await reply.locator('.df-comment-actions button').last().click()
+    await p.keyboard.type('I agree')
+    await p.keyboard.press('Control+Enter')
+    await p.waitForSelector('.df-comment-reply >> nth=1')
+    assert.deepEqual(await text('.df-comment-replies .df-comment-text'), ['I agree', 'A reply'])
+    assert.match(await focused(p), /A reply/)
+    assert.equal(await p.locator('.df-comment-reply-box').count(), 0)
+    assert.deepEqual(asked.filter((a) => a.startsWith('create')), ['create_comment_reply: I agree'])
+  })
+
+  test('watch page: more comments go below the rest, and the focus goes to them', async () => {
+    const { p, text } = await comments({ comments: commentsPage(FIVE.slice(0, 3), { token: 'more' }), more: commentsPage(FIVE.slice(3)), create_comment: { ok: 1 } })
+    await p.waitForSelector('text=More comments')
+    await p.locator('text=More comments').press('Enter')
+    await p.waitForSelector('text=Comment 4')
+    assert.match(await focused(p), /Comment 3/)
+    assert.equal(await p.locator('text=More comments').isVisible(), false)
+    await p.fill('.df-comment-composer textarea', 'Mine')
+    await p.click('.df-comment-composer button')
+    await p.waitForSelector('text=Posted')
+    assert.deepEqual(await text('.df-comment-text'), ['Mine', ...FIVE.map((c) => c.text)])
+    assert.equal(await p.inputValue('.df-comment-composer textarea'), '')
   })
 
   test('watch page: comments that open by themselves leave the video in view (#92)', async () => {

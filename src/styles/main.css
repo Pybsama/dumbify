@@ -2354,6 +2354,11 @@ video.df-wall {
   font-size: var(--df-ui-size);
 }
 
+/* Several parts are flex, which would otherwise beat the attribute. */
+.df-comments [hidden] {
+  display: none;
+}
+
 .df-comments-title {
   margin: 0 0 14px;
   font-weight: 600;
@@ -2506,17 +2511,13 @@ video.df-wall {
   margin-top: 12px;
 }
 
-.df-comment-replies:empty {
-  display: none;
-}
-
 .df-comment-empty {
   margin: 0;
   color: var(--df-text-2);
 }
 
-.df-comment-more {
-  align-self: flex-start;
+.df-comment-empty:not(:empty) + .df-comment-more {
+  margin-top: 8px;
 }
 
 /* ---- Not found / signed out ---- */

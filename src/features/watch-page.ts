@@ -18,6 +18,7 @@ import {
   setVideoInPlaylist,
   createPlaylistWithVideo,
   type CommentItem,
+  type CommentsPageResult,
   type SavePlaylist,
 } from '../core/DataExtractor'
 import { linkTo } from '../core/PageManager'
@@ -48,22 +49,11 @@ let likeObserver: MutationObserver | null = null
 let likeDomBaseline: boolean | null = null
 let likeWaitObserver: MutationObserver | null = null
 let likeClickWait: MutationObserver | null = null
-let commentsWaitObserver: MutationObserver | null = null
 let commentsOpen = false
 let commentsSection: HTMLElement | null = null
 let commentsBtnEl: HTMLButtonElement | null = null
-let commentsObserver: MutationObserver | null = null
-let renderTimer: number | null = null
 let dataCommentCount = ''
-let commentsDisabled = false
-let dataRefreshAttempted = false
-let dataRefreshPending = false
-let moreToken: string | null = null
-let dataComments: CommentItem[] = []
 let createParams: string | null = null
-const commentReplies = new Map<string, CommentItem[]>()
-const commentRepliesNextToken = new Map<string, string | null>()
-const expandedReplies = new Set<string>()
 
 let watchSide: HTMLElement | null = null
 let unsubWatchAppearance: (() => void) | null = null
@@ -95,66 +85,38 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return !!el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
 }
 
-function findNativeComments(): HTMLElement | null {
-  return (
-    document.querySelector<HTMLElement>('ytd-comments') ??
-    document.querySelector<HTMLElement>('#comments')
-  )
-}
-
-async function refreshCommentsFromData() {
-  const list = commentsSection?.querySelector<HTMLElement>('.df-comment-list')
-  if (!list) return
-  if (dataComments.length > 0) {
-    rerenderCommentList()
-    return
+// Reads pages of comments or replies in above its foot, which says what is happening there
+// and offers the next page. Comments already in the list are never drawn again, so what
+// someone is typing and where the keyboard is both survive.
+function pager(
+  noun: 'comments' | 'replies',
+  first: () => Promise<CommentsPageResult>,
+  add: (page: CommentsPageResult) => HTMLElement[],
+) {
+  let next: typeof first | null = first
+  let busy = false
+  const note = h('p', { class: 'df-comment-empty' })
+  const btn = h('button', { class: 'df-btn df-comment-more', type: 'button', hidden: true, text: `More ${noun}` })
+  const foot = h('div', { hidden: true }, note, btn)
+  const load = async () => {
+    if (busy || !next) return
+    busy = true
+    foot.hidden = false
+    note.textContent = `Loading ${noun}…`
+    const page = await next()
+    busy = false
+    note.textContent = ''
+    const { token } = page
+    next = token ? () => fetchMoreComments(token) : null
+    const added = add(page)
+    foot.before(...added)
+    // On to the first new one: the button is now below them all, or gone.
+    if (document.activeElement === btn) added[0]?.querySelector('button')?.focus({ preventScroll: true })
+    btn.hidden = false
+    foot.hidden = !next
   }
-  if (dataRefreshAttempted || dataRefreshPending) return
-  dataRefreshPending = true
-  const { count, comments, token, createParams: params, disabled } = await extractCommentsFromPage()
-  dataRefreshPending = false
-  dataRefreshAttempted = true
-  if (!commentsSection?.isConnected) return
-  if (disabled) {
-    commentsDisabled = true
-    renderComments(list, [])
-    return
-  }
-  if (comments.length > 0) {
-    dataComments = comments
-    moreToken = token
-    rerenderCommentList()
-  }
-  if (params) createParams = params
-  if (count) {
-    dataCommentCount = count
-    updateCommentsToggle()
-  }
-}
-
-function renderMoreButton(list: HTMLElement) {
-  list.querySelector('.df-comment-more')?.remove()
-  if (!moreToken) return
-  const btn = h('button', { class: 'df-btn df-comment-more', type: 'button', text: 'More comments' })
-  btn.onclick = async () => {
-    if (!moreToken || btn.disabled) return
-    btn.disabled = true
-    const { count, comments, token } = await fetchMoreComments(moreToken)
-    moreToken = token
-    if (count) {
-      dataCommentCount = count
-      updateCommentsToggle()
-    }
-    if (commentsSection?.isConnected) {
-      dataComments = [...dataComments, ...comments]
-      // Append only the new page. Re-rendering the full list was O(n) per page and threw
-      // away every already-built item to produce the identical DOM.
-      btn.remove()
-      for (const c of comments) list.appendChild(renderCommentItem(c))
-      renderMoreButton(list)
-    }
-  }
-  list.appendChild(btn)
+  btn.onclick = load
+  return { foot, load }
 }
 
 function playerContainer(): HTMLElement | null {
@@ -594,37 +556,6 @@ function restorePlayer() {
   originalSibling = null
 }
 
-function extractComments(): CommentItem[] {
-  const nodes = document.querySelectorAll<HTMLElement>(
-    'ytd-comment-thread-renderer ytd-comment-renderer'
-  )
-  const list: CommentItem[] = []
-  nodes.forEach((t) => {
-    const text = t.querySelector('#content-text')?.textContent?.trim() ?? ''
-    if (!text) return
-    const likes = t.querySelector('#vote-count-middle')?.textContent?.trim() ?? ''
-    const likeVal = likes && likes !== '0' ? likes : ''
-    list.push({
-      author: t.querySelector('#author-text')?.textContent?.trim() ?? 'Unknown',
-      time: t.querySelector('#published-time-text')?.textContent?.trim() ?? '',
-      text,
-      likesLiked: likeVal,
-      likesNotliked: likeVal,
-      commentId: null,
-      stateKey: null,
-      liked: false,
-      likeAction: null,
-      unlikeAction: null,
-      replyParams: null,
-      replyCount: 0,
-      repliesToken: null,
-      signedOut: false,
-      justPosted: false,
-    })
-  })
-  return list
-}
-
 // Posting goes through the API only. The previous native path drove YouTube's own
 // composer via execCommand + a simulated submit click, then resolved 'ok' on a 400ms
 // timer regardless of what actually happened - so a comment that never posted still
@@ -650,13 +581,11 @@ async function postCommentViaApi(comment: string): Promise<'ok' | 'signin' | 'fa
     }
   }
   if (ok) {
-    dataComments = [localComment('You', comment), ...dataComments]
     // dataCommentCount is the abbreviated form ("1.2K"), so stripping non-digits and
     // incrementing turned 1.2K into 13. Only a plain integer can be counted up; anything
     // abbreviated stays as it is until the next real count arrives.
     if (/^\d+$/.test(dataCommentCount)) dataCommentCount = String(Number(dataCommentCount) + 1)
     updateCommentsToggle()
-    rerenderCommentList()
   } else {
     console.warn('[Dumbify] comment post failed (not signed in?)')
   }
@@ -677,13 +606,6 @@ function showCommentNotice(anchor: HTMLElement, message: string) {
   window.setTimeout(() => note.remove(), 2500)
 }
 
-function rerenderCommentList() {
-  const list = commentsSection?.querySelector<HTMLElement>('.df-comment-list')
-  if (!list || !commentsSection?.isConnected) return
-  renderComments(list, dataComments)
-  renderMoreButton(list)
-}
-
 async function handleCommentLike(c: CommentItem, btn: HTMLButtonElement) {
   if (btn.disabled) return
   const action = c.liked ? c.unlikeAction : c.likeAction
@@ -699,6 +621,8 @@ async function handleCommentLike(c: CommentItem, btn: HTMLButtonElement) {
   btn.disabled = true
   const result = await performCommentAction(action, c.stateKey)
   btn.disabled = false
+  // Disabling a button drops the focus it had.
+  if (document.activeElement === document.body) btn.focus({ preventScroll: true })
   if (!result.ok) {
     showCommentNotice(btn, 'Couldn’t update that like')
     return
@@ -715,10 +639,12 @@ function autoGrow(input: HTMLTextAreaElement) {
   })
 }
 
-function toggleReplyBox(c: CommentItem, host: HTMLElement) {
+function toggleReplyBox(c: CommentItem, host: HTMLElement, replyBtn: HTMLButtonElement, onPosted: (text: string) => void) {
   const existing = host.querySelector<HTMLElement>('.df-comment-reply-box')
   if (existing) {
-    existing.remove()
+    // Hidden, not removed: it may hold an unfinished reply.
+    existing.hidden = !existing.hidden
+    if (!existing.hidden) existing.querySelector('textarea')?.focus()
     return
   }
   const input = h('textarea', { class: 'df-comment-input', rows: '1', placeholder: `Reply to ${c.author}…`, 'aria-label': `Reply to ${c.author}` })
@@ -736,12 +662,18 @@ function toggleReplyBox(c: CommentItem, host: HTMLElement) {
       showCommentNotice(submit, msg)
       return
     }
+    // Focus first: a button that is disabled while focused drops it.
+    input.focus()
+    input.readOnly = true
     submit.disabled = true
     submit.textContent = 'Posting…'
     const ok = await postCommentReplyAPI(text, c.replyParams)
     if (ok) {
-      await addLocalReply(c, text)
+      if (box.contains(document.activeElement)) replyBtn.focus()
+      box.remove()
+      onPosted(text)
     } else {
+      input.readOnly = false
       submit.disabled = false
       submit.textContent = 'Reply'
       showCommentNotice(submit, 'Couldn’t post that reply')
@@ -750,70 +682,42 @@ function toggleReplyBox(c: CommentItem, host: HTMLElement) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit.click()
   })
-  host.appendChild(h('div', { class: 'df-comment-reply-box' }, input, submit))
+  const box = h('div', { class: 'df-comment-reply-box' }, input, submit)
+  host.appendChild(box)
   input.focus()
 }
 
-async function addLocalReply(parent: CommentItem, text: string) {
-  if (!parent.commentId) return
-  let existing = commentReplies.get(parent.commentId)
-  if (!existing) {
-    if (parent.repliesToken) {
-      const { comments, token: nextToken } = await fetchMoreComments(parent.repliesToken)
-      existing = comments
-      commentRepliesNextToken.set(parent.commentId, nextToken)
-    } else {
-      existing = []
-    }
+// The replies under a comment: the switch that shows them, and the list, read when it is
+// first opened. `add` files a reply just posted anywhere in the thread, which is one level deep.
+function buildReplies(c: CommentItem) {
+  const { foot, load } = pager('replies', () => fetchMoreComments(c.repliesToken!),
+    (page) => page.comments.map((r) => renderCommentItem(r, add)))
+  const box = h('div', { class: 'df-comment-replies', hidden: true }, foot)
+  const toggle = h('button', { class: 'df-comment-replies-toggle', type: 'button' })
+  let opened = false
+  const show = (open: boolean) => {
+    box.hidden = !open
+    toggle.hidden = !c.repliesToken && !box.querySelector('.df-comment')
+    toggle.setAttribute('aria-expanded', String(open))
+    const label = open ? 'Hide replies' : `${c.replyCount > 0 ? c.replyCount + ' ' : ''}${c.replyCount === 1 ? 'reply' : 'replies'}`
+    toggle.replaceChildren(icon(open ? 'chevronDown' : 'chevron'), label)
+    if (!open || opened) return
+    opened = true
+    if (c.repliesToken) load()
   }
-  commentReplies.set(parent.commentId, [localComment('You', text), ...existing])
-  expandedReplies.add(parent.commentId)
-  parent.replyCount += 1
-  rerenderCommentList()
+  const add = (text: string) => {
+    c.replyCount += 1
+    box.prepend(renderCommentItem(localComment('You', text), add))
+    show(true)
+  }
+  toggle.onclick = () => show(toggle.getAttribute('aria-expanded') !== 'true')
+  show(false)
+  return { add, toggle, box }
 }
 
-async function toggleReplies(c: CommentItem) {
-  if (!c.commentId) return
-  if (expandedReplies.has(c.commentId)) {
-    expandedReplies.delete(c.commentId)
-    rerenderCommentList()
-    return
-  }
-  expandedReplies.add(c.commentId)
-  if (!commentReplies.has(c.commentId) && c.repliesToken) {
-    rerenderCommentList()
-    const { comments, token: nextToken } = await fetchMoreComments(c.repliesToken)
-    commentReplies.set(c.commentId, comments)
-    commentRepliesNextToken.set(c.commentId, nextToken)
-  }
-  rerenderCommentList()
-}
-
-function renderRepliesInto(container: HTMLElement, c: CommentItem) {
-  container.replaceChildren()
-  if (!c.commentId) return
-  const replies = commentReplies.get(c.commentId)
-  if (!replies) {
-    container.appendChild(h('p', { class: 'df-comment-empty', text: 'Loading replies…' }))
-    return
-  }
-  replies.forEach((r) => container.appendChild(renderCommentItem(r, 1)))
-  const nextToken = commentRepliesNextToken.get(c.commentId)
-  if (nextToken) {
-    const more = h('button', { class: 'df-btn df-comment-more', type: 'button', text: 'More replies' })
-    more.onclick = async () => {
-      if (more.disabled || !c.commentId) return
-      more.disabled = true
-      const { comments, token: next } = await fetchMoreComments(nextToken)
-      commentReplies.set(c.commentId, [...(commentReplies.get(c.commentId) ?? []), ...comments])
-      commentRepliesNextToken.set(c.commentId, next)
-      renderRepliesInto(container, c)
-    }
-    container.appendChild(more)
-  }
-}
-
-function renderCommentItem(c: CommentItem, depth = 0): HTMLElement {
+/** `addToThread` is given for a reply: it files an answer under the thread's first comment. */
+function renderCommentItem(c: CommentItem, addToThread?: (text: string) => void): HTMLElement {
+  const replies = addToThread ? null : buildReplies(c)
   const body = h('div', { class: 'df-comment-body' },
     h('p', { class: 'df-comment-meta' },
       h('span', { class: 'df-comment-author', text: c.author }),
@@ -828,42 +732,13 @@ function renderCommentItem(c: CommentItem, depth = 0): HTMLElement {
 
   const replyBoxHost = h('div', { class: 'df-comment-reply-box-host' })
   const replyBtn = h('button', { class: 'df-comment-action', type: 'button' }, icon('comment'), 'Reply')
-  replyBtn.onclick = () => toggleReplyBox(c, replyBoxHost)
+  replyBtn.onclick = () => toggleReplyBox(c, replyBoxHost, replyBtn, addToThread ?? replies!.add)
 
   body.append(h('div', { class: 'df-comment-actions' }, likeBtn, replyBtn), replyBoxHost)
 
-  const hasLocalReplies = !!c.commentId && commentReplies.has(c.commentId)
-  if (depth === 0 && c.commentId && (c.repliesToken || c.replyCount > 0 || hasLocalReplies)) {
-    const isOpen = expandedReplies.has(c.commentId)
-    const label = isOpen ? 'Hide replies' : `${c.replyCount > 0 ? c.replyCount + ' ' : ''}${c.replyCount === 1 ? 'reply' : 'replies'}`
-    const toggle = h('button', { class: 'df-comment-replies-toggle', type: 'button', 'aria-expanded': String(isOpen) }, icon(isOpen ? 'chevronDown' : 'chevron'), label)
-    toggle.onclick = () => toggleReplies(c)
-    body.appendChild(toggle)
+  if (replies) body.append(replies.toggle, replies.box)
 
-    const repliesContainer = h('div', { class: 'df-comment-replies' })
-    body.appendChild(repliesContainer)
-    if (isOpen) renderRepliesInto(repliesContainer, c)
-  }
-
-  return h('article', { class: depth > 0 ? 'df-comment df-comment-reply' : 'df-comment' }, avatar(c.author), body)
-}
-
-function renderComments(list: HTMLElement, source: CommentItem[] | null = null) {
-  const comments = source ?? extractComments()
-  list.replaceChildren()
-  if (comments.length === 0) {
-    // A video with comments turned off and one nobody has commented on both render
-    // zero comments; only the off case has YouTube's own message element (or the
-    // extractor's flag) to tell them apart.
-    const off = commentsDisabled || !!document.querySelector('ytd-comments ytd-message-renderer')
-    const composer = commentsSection?.querySelector<HTMLElement>('.df-comment-composer')
-    if (composer) composer.style.display = off ? 'none' : ''
-    list.appendChild(h('p', { class: 'df-comment-empty', text: off ? 'Comments are turned off for this video.' : 'No comments yet. Start the conversation.' }))
-    return
-  }
-  const composer = commentsSection?.querySelector<HTMLElement>('.df-comment-composer')
-  if (composer) composer.style.display = ''
-  comments.forEach((c) => list.appendChild(renderCommentItem(c)))
+  return h('article', { class: addToThread ? 'df-comment df-comment-reply' : 'df-comment' }, avatar(c.author), body)
 }
 
 function buildCommentsSection(): HTMLElement {
@@ -874,11 +749,19 @@ function buildCommentsSection(): HTMLElement {
   postBtn.onclick = async () => {
     const text = input.value.trim()
     if (!text || postBtn.disabled) return
-    input.value = ''
-    input.style.height = ''
+    // Focus first: a button that is disabled while focused drops it.
+    input.focus()
+    input.readOnly = true
     postBtn.disabled = true
     postBtn.textContent = 'Posting…'
     const r = await postCommentViaApi(text)
+    input.readOnly = false
+    if (r === 'ok') {
+      input.value = ''
+      input.style.height = ''
+      list.querySelector(':scope > .df-comment-empty')?.remove()
+      list.prepend(renderCommentItem(localComment('You', text)))
+    }
     postBtn.textContent = r === 'ok' ? 'Posted' : r === 'signin' ? 'Sign in to post' : 'Couldn’t post'
     window.setTimeout(() => {
       postBtn.disabled = false
@@ -889,17 +772,26 @@ function buildCommentsSection(): HTMLElement {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) postBtn.click()
   })
 
-  const list = h('div', { class: 'df-comment-list' })
+  const composer = h('div', { class: 'df-comment-composer' }, input, postBtn)
+  const { foot, load } = pager('comments', extractCommentsFromPage, (page) => {
+    // The page has moved on to another video.
+    if (commentsSection !== section) return []
+    if (page.createParams) createParams = page.createParams
+    if (page.count) dataCommentCount = page.count
+    updateCommentsToggle()
+    if (page.comments.length || list.querySelector('.df-comment')) return page.comments.map((c) => renderCommentItem(c))
+    // A video with comments turned off and one nobody has commented on both have none; only
+    // the off case has YouTube's own message element (or the extractor's flag).
+    composer.hidden = page.disabled || !!document.querySelector('ytd-comments ytd-message-renderer')
+    return [h('p', { class: 'df-comment-empty', text: composer.hidden ? 'Comments are turned off for this video.' : 'No comments yet. Start the conversation.' })]
+  })
+  const list = h('div', { class: 'df-comment-list' }, foot)
   const section = h('section', { class: 'df-comments', 'aria-label': 'Comments' },
     h('h2', { class: 'df-comments-title', text: 'Comments' }),
-    h('div', { class: 'df-comment-composer' }, input, postBtn),
+    composer,
     list,
   )
-
-  commentsSection = section
-  renderComments(list)
-  watchComments()
-
+  load()
   return section
 }
 
@@ -907,19 +799,13 @@ function buildCommentsSection(): HTMLElement {
 // the video off the screen.
 function toggleComments(scroll = false) {
   commentsOpen = !commentsOpen
-  if (commentsOpen) {
-    if (!commentsSection) {
-      commentsSection = buildCommentsSection()
-      watchSide!.appendChild(commentsSection)
-      if (scroll && !sideBySide()) commentsSection.scrollIntoView({ block: 'start', behavior: 'smooth' })
-      refreshCommentsFromData()
-    }
-  } else if (commentsSection) {
-    commentsObserver?.disconnect()
-    commentsObserver = null
-    commentsSection.remove()
-    commentsSection = null
+  if (commentsOpen && !commentsSection) {
+    commentsSection = buildCommentsSection()
+    watchSide!.appendChild(commentsSection)
   }
+  // Closing only hides them, so a list still loading and a half-typed comment are kept.
+  commentsSection!.hidden = !commentsOpen
+  if (commentsOpen && scroll && !sideBySide()) commentsSection!.scrollIntoView({ block: 'start', behavior: 'smooth' })
   updateCommentsToggle()
 }
 
@@ -940,58 +826,12 @@ function updateCommentsToggle() {
   commentsBtnEl.setAttribute('aria-expanded', String(commentsOpen))
 }
 
-function scheduleRender() {
-  if (renderTimer !== null) window.clearTimeout(renderTimer)
-  renderTimer = window.setTimeout(() => {
-    renderTimer = null
-    const list = commentsSection?.querySelector<HTMLElement>('.df-comment-list')
-    if (list && commentsSection?.isConnected) {
-      if (dataComments.length > 0) {
-        renderComments(list, dataComments)
-        renderMoreButton(list)
-      } else {
-        renderComments(list)
-      }
-    }
-    updateCommentsToggle()
-  }, 300)
-}
-
-function watchComments() {
-  const commentsNative = findNativeComments()
-  if (commentsNative) {
-    commentsObserver?.disconnect()
-    commentsObserver = new MutationObserver(scheduleRender)
-    commentsObserver.observe(commentsNative, { childList: true, subtree: true })
-    updateCommentsToggle()
-    return
-  }
-  commentsWaitObserver?.disconnect()
-  commentsWaitObserver = waitForNative(() => !!findNativeComments(), () => watchComments())
-}
-
 function resetComments() {
   commentsOpen = false
   commentsSection = null
   commentsBtnEl = null
-  commentsObserver?.disconnect()
-  commentsObserver = null
-  commentsWaitObserver?.disconnect()
-  commentsWaitObserver = null
-  if (renderTimer !== null) {
-    window.clearTimeout(renderTimer)
-    renderTimer = null
-  }
   dataCommentCount = ''
-  commentsDisabled = false
-  dataRefreshAttempted = false
-  dataRefreshPending = false
-  moreToken = null
-  dataComments = []
   createParams = null
-  commentReplies.clear()
-  commentRepliesNextToken.clear()
-  expandedReplies.clear()
 }
 
 function resetPlaylist() {
