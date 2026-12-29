@@ -75,7 +75,7 @@ Built with TypeScript and Vite (via [`@crxjs/vite-plugin`](https://crxjs.dev/vit
 ## Install from source
 
 ```bash
-git clone https://github.com/edenreb/dumbify.git
+git clone https://github.com/ednrb/dumbify.git
 cd dumbify
 npm install
 npm run build
@@ -88,7 +88,7 @@ npm run build
 
 Bug reports, ideas and pull requests are all welcome.
 
-1. **Open an issue first** for anything bigger than a small fix, so we can agree on the approach. [Issues →](https://github.com/edenreb/dumbify/issues)
+1. **Open an issue first** for anything bigger than a small fix, so we can agree on the approach. [Issues →](https://github.com/ednrb/dumbify/issues)
 2. **Fork and branch** from `main`.
 3. **Make the change**, then check it:
 

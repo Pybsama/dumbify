@@ -18,7 +18,7 @@ import { confirmDialog, groupTitle, section, toast } from './feedback'
 
 type S = DumbifySettings
 
-const REPO_URL = 'https://github.com/edenreb/dumbify'
+const REPO_URL = 'https://github.com/ednrb/dumbify'
 
 // ---- Appearance ----
 

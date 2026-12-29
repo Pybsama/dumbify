@@ -148,4 +148,4 @@ acceptance of it.
 Dumbify is open source. Every statement in this policy may be independently
 verified by inspecting the source code:
 
-https://github.com/edenreb/dumbify
+https://github.com/ednrb/dumbify

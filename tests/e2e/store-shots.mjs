@@ -152,7 +152,7 @@ try {
   </style>
   <h1>Dumbify</h1>
   <p>YouTube, reimagined.</p>
-  <div class="meta"><span>edenrebello.me/dumbify</span><span>github.com/edenreb/dumbify</span><span>Eden Rebello &amp; Gabriel Tan</span></div>`,
+  <div class="meta"><span>edenrebello.me/dumbify</span><span>github.com/ednrb/dumbify</span><span>Eden Rebello &amp; Gabriel Tan</span></div>`,
   '7-credits', 1280, 800)
 
   // Promo tiles: no subtitle, smaller type.
