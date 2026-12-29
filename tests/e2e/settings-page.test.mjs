@@ -76,6 +76,8 @@ describe('settings page', { skip }, () => {
   test('the live preview stays in view at every width, floating - and tuckable - when narrow', async () => {
     const o = await h.options('#typography')
     const viewport = o.locator('.app-preview .preview-viewport')
+    // Chrome lists "ResizeObserver loop" on the extension's Errors page.
+    await o.evaluate(() => { window.errors = []; addEventListener('error', (e) => window.errors.push(e.message)) })
     for (const width of [1440, 1280, 1100, 1024, 900]) {
       await o.setViewportSize({ width, height: 860 })
       await o.evaluate(() => document.getElementById('layout').scrollIntoView())
@@ -83,6 +85,7 @@ describe('settings page', { skip }, () => {
       const r = await viewport.boundingBox()
       assert.ok(r && r.y >= 58 && r.y + r.height <= 860 && r.height > 120, `${width}px: preview at ${JSON.stringify(r)}`)
     }
+    assert.deepEqual(await o.evaluate(() => window.errors), [])
     // Icons only, with the names still there for screen readers and tooltips.
     const label = await o.locator('.nav-item .nav-label').first().boundingBox()
     assert.ok(label.width <= 1, 'section names hidden visually at 1024px')
