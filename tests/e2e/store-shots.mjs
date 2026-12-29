@@ -1,173 +1,121 @@
-// Builds the Chrome Web Store / AMO listing images into store/:
-//   npm run build && npm run store:shots
-// Captures the extension at 2x, then frames each capture on a slide styled like the site.
+// Builds the Chrome Web Store / Edge / AMO listing images into store/:
+//   npm run build && npm run store:shots [-- outdir]
+// Captures the built extension at 2x, then puts each capture in a window on a plain page, under one line of text.
 // Store sizes: screenshots 1280x800, small promo tile 440x280, marquee 1400x560.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { launch } from './harness.mjs'
-import { LOOKS, lookPatch } from '../../src/core/looks.ts'
+import { commentsPage, watchPage } from './fixtures.mjs'
 import { DEFAULT_SETTINGS } from '../../src/core/settings.ts'
 
 const out = resolve(process.argv[2] ?? 'store')
 mkdirSync(out, { recursive: true })
-const settle = (page, ms = 1000) => page.waitForTimeout(ms)
-// Light, not Auto: a look then sets the mode it is drawn in.
 const light = { ...DEFAULT_SETTINGS, mode: 'light' }
-const look = (id) => ({ ...light, ...lookPatch(LOOKS.find((l) => l.id === id), light) })
-const ink = { ...DEFAULT_SETTINGS, mode: 'dark', darkTheme: 'ink' }
-const font = readFileSync('docs/site/demo/fonts/inter-tight-400-latin.woff2').toString('base64')
+const dark = { ...DEFAULT_SETTINGS, mode: 'dark' }
+const base64 = (path) => readFileSync(path).toString('base64')
+
+// The video in the player: a drawn dovetail joint, in place of the fixture's empty screen.
+const VIDEO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs><linearGradient id="w" x2="0" y2="1"><stop stop-color="#e9c591"/><stop offset="1" stop-color="#cf9f63"/></linearGradient>
+  <linearGradient id="d" x2="0" y2="1"><stop stop-color="#9a5f38"/><stop offset="1" stop-color="#6f4024"/></linearGradient></defs>
+  <rect width="1600" height="900" fill="#2c3a38"/><rect y="700" width="1600" height="200" fill="#22302e"/>
+  <rect x="700" y="210" width="640" height="490" fill="url(#d)"/>
+  <path fill="url(#w)" d="M260 210H700V270L920 230V390L700 350V560L920 520V680L700 640V700H260Z"/>
+  <g fill="none" stroke-width="4"><path stroke="#b98a50" d="M260 310C420 290 560 330 880 308M260 455C420 435 540 475 690 455M260 600C420 620 600 580 880 603"/>
+  <path stroke="#5d341c" d="M960 310C1080 290 1200 330 1340 308M730 455C960 435 1180 475 1340 452M960 600C1080 620 1210 580 1340 602"/></g></svg>`
+const COMMENTS = [
+  { id: 'a', author: '@MaraLindqvist', text: 'Beautifully explained. This is the one that finally made it click for me.' },
+  { id: 'b', author: '@tomás', text: 'No music, no jump cuts, just the work. More of this please.' },
+  { id: 'c', author: '@PriyaK', text: 'Watched this twice. Going to try it myself this weekend.' },
+]
 
 const h = await launch({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })
+await h.context.route('**/youtubei/**', (r) => r.fulfill({ json: commentsPage(COMMENTS) }))
+await h.context.route('**/watch?*', (r) => r.fulfill({
+  contentType: 'text/html',
+  body: watchPage().replace(/background: radial-gradient.*?72%\)/, `background: url(data:image/svg+xml;base64,${Buffer.from(VIDEO).toString('base64')}) center / cover`),
+}))
+
 const raw = {}
-const grab = async (page, name, opts) => { raw[name] = `data:image/png;base64,${(await page.screenshot(opts)).toString('base64')}` }
+async function grab(page, name, width, height, ready, { wait = 1200, ...opts } = {}) {
+  await page.setViewportSize({ width, height })
+  await page.waitForSelector(ready)
+  await page.waitForTimeout(wait)
+  if (name === 'watch') await page.evaluate(() => document.activeElement.blur()) // the player's focus ring
+  raw[name] = `data:image/png;base64,${(await page.screenshot(opts)).toString('base64')}`
+}
+async function capture(name, settings, path, width, height, ready = '.df-item-row:not(.df-skeleton)', opts) {
+  await h.setSettings(settings)
+  const page = await h.youtube(path)
+  await grab(page, name, width, height, ready, opts)
+  await page.close()
+}
 
 const CSS = `
-@font-face { font-family: 'Inter Tight'; font-weight: 400 600; src: url(data:font/woff2;base64,${font}) format('woff2'); }
+@font-face { font-family: 'Inter Tight'; font-weight: 400 600; src: url(data:font/woff2;base64,${base64('docs/site/demo/fonts/inter-tight-400-latin.woff2')}) format('woff2') }
 * { box-sizing: border-box; margin: 0 }
-body { width: 100vw; height: 100vh; overflow: hidden; background: #000; color: #ededed;
-  font-family: 'Inter Tight', system-ui, sans-serif; -webkit-font-smoothing: antialiased;
-  display: flex; flex-direction: column; align-items: center; }
-body::before { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(60% 50% at 50% 100%, rgb(255 255 255 / 0.09), transparent 70%); }
-.copy { text-align: center; padding-top: 64px; z-index: 1 }
-.tag { display: inline-block; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #8f8f8f;
-  border: 1px solid rgb(255 255 255 / .14); border-radius: 99px; padding: 5px 12px; margin-bottom: 20px }
-h1 { font-size: 52px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.05 }
-p { margin-top: 14px; font-size: 19px; color: #8f8f8f; letter-spacing: -0.01em }
-.stage { position: relative; flex: 1; width: 100%; margin-top: 44px; z-index: 1 }
-.win { position: absolute; border-radius: 14px; overflow: hidden; background: #111;
-  border: 1px solid rgb(255 255 255 / .12);
-  box-shadow: 0 40px 100px -20px rgb(0 0 0 / .9), 0 0 0 1px rgb(0 0 0 / .6) }
-.win img { display: block; width: 100%; height: 100% ; object-fit: cover; object-position: top left }
+body { height: 100vh; background: #e9e5da; color: #2b2925; overflow: hidden; font-family: 'Inter Tight', system-ui, sans-serif; -webkit-font-smoothing: antialiased }
+h1 { position: absolute; top: 40px; width: 100%; text-align: center; font-size: 44px; font-weight: 500; line-height: 1.2; letter-spacing: -.02em }
+.win { position: absolute; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgb(0 0 0 / .14), 0 24px 50px -20px rgb(0 0 0 / .3) }
+.win img { display: block; width: 100% }
+.bar { height: 30px; display: flex; align-items: center; justify-content: center; font-size: 13px; background: #efece4; color: #4a4740 }
+.bar.dark { background: #1d1c1a; color: #b9b5ab }
+.bar i { position: absolute; left: 14px; width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; box-shadow: 18px 0 #febc2e, 36px 0 #28c840 }
+.name { position: absolute; display: flex; align-items: center; font-weight: 500; letter-spacing: -.035em }
+.name img { border-radius: 22% }
 `
-// One browser-chrome-free window, cropped by the slide's bottom edge.
-const win = (src, style) => `<div class="win" style="${style}"><img src="${raw[src]}"></div>`
-const slide = ({ tag, title, sub, stage }) => `<style>${CSS}</style>
-  <div class="copy">${tag ? `<span class="tag">${tag}</span><br>` : ''}<h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>
-  <div class="stage">${stage}</div>`
+const win = (name, style, { bar = '', title = 'Dumbify' } = {}) =>
+  `<div class="win" style="${style}"><div class="bar ${bar}"><i></i>${title}</div><img src="${raw[name]}"></div>`
+const full = 'left: 115px; top: 124px; width: 1050px'
+const night = { bar: 'dark' }
+
+async function render(name, body, width = 1280, height = 800) {
+  // A page each, given time to draw: a capture too soon after a resize repeats part of the picture.
+  const page = await h.context.newPage()
+  await page.setViewportSize({ width, height })
+  await page.setContent(`<style>${CSS}</style>${body}`)
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: join(out, `${name}.png`), scale: 'css' })
+  await page.close()
+  console.log('saved', name)
+}
+const slide = (name, text, body) => render(name, `<h1>${text}</h1>${body}`)
 
 try {
-  // Captures
-  let p = await h.youtube('/')
-  await p.waitForSelector('.df-item-row:not(.df-skeleton)')
-  for (const id of ['paper', 'aurora', 'terminal', 'sunset']) {
-    await h.setSettings(look(id))
-    await settle(p, 1200)
-    await grab(p, id)
-  }
-  await p.close()
+  await capture('light', light, '/', 900, 590)
+  await capture('dark', dark, '/', 900, 590)
+  await capture('home', light, '/', 1050, 590)
+  await capture('minimal', { ...light, level: 'minimal' }, '/', 1050, 590, '.df-search-input')
+  // The player takes a few seconds to move into the page.
+  await capture('watch', { ...dark, watchLayout: 'split' }, '/watch?v=vid00000000', 1180, 663, '.df-watch-side .df-comment', { wait: 4000 })
 
-  await h.setSettings({ ...DEFAULT_SETTINGS, mode: 'dark', darkTheme: 'graphite' })
-  p = await h.youtube('/feed/history')
-  await p.waitForSelector('.df-date-group')
-  await settle(p)
-  await grab(p, 'history')
-  await p.close()
+  await h.setSettings(light)
+  const options = await h.options()
+  await grab(options, 'settings', 1180, 663, '.looks')
+  await options.setViewportSize({ width: 1120, height: 629 })
+  await options.click('a[href="#about"]')
+  await grab(options, 'about', 1120, 629, '.looks')
+  await grab(await h.popup(), 'popup', 348, 100, '.pop-header', { fullPage: true }) // fullPage then fits the content
 
-  p = await h.context.newPage()
-  await p.goto(h.url('src/preview/index.html'))
-  await p.waitForSelector('.df-item-row')
-  await p.evaluate((settings) => window.postMessage({ type: 'dumbify:preview', settings, page: 'watch', video: 0 }, location.origin),
-    { ...ink, watchLayout: 'split' })
-  await settle(p, 800)
-  await grab(p, 'watch')
-  await p.close()
+  await slide('1-cover', 'Make YouTube whatever you want',
+    win('dark', 'right: 115px; top: 124px; width: 800px', night) + win('light', 'left: 115px; top: 190px; width: 800px'))
+  await slide('2-home', 'Just titles. No thumbnails.', win('home', full))
+  await slide('3-minimal', 'Minimal view: just a search box', win('minimal', full))
+  await slide('4-watch', 'A quieter place to watch', win('watch', full, night))
+  await slide('5-private', 'Private. No trackers. No ads. Free.', win('about', full, { title: 'Dumbify settings' }))
+  await slide('6-settings', 'Change how everything looks', win('settings', full, { title: 'Dumbify settings' }))
+  await slide('7-popup', 'Quick changes from the toolbar', win('home', full)
+    + `<div class="win" style="right: 125px; top: 170px; width: 340px"><img src="${raw.popup}"></div>`)
 
-  await h.setSettings({ ...DEFAULT_SETTINGS, mode: 'dark', darkTheme: 'rose-pine', accent: 'pink' })
-  const o = await h.options('#appearance')
-  await o.waitForSelector('.looks')
-  await settle(o)
-  await grab(o, 'settings')
-  await o.close()
-
-  await h.setSettings(ink)
-  const pop = await h.popup()
-  await pop.setViewportSize({ width: 348, height: 100 }) // fullPage then fits the content
-  await settle(pop, 600)
-  await grab(pop, 'popup', { fullPage: true })
-  await pop.close()
-
-  // Slides
-  const full = 'left: 50%; transform: translateX(-50%); top: 0; width: 1040px; height: 650px'
-  const slides = {
-    '1-hero': {
-      tag: 'Dumbify 2.1', title: 'YouTube, without the noise.', sub: 'No thumbnails, no autoplay, no clutter. Just what you came for.',
-      stage: win('paper', full),
-    },
-    '2-looks': {
-      title: 'Make it yours.', sub: '19 themes, six ready-made looks, layouts, fonts and wallpapers.',
-      stage: win('terminal', 'left: 60px; top: 70px; width: 620px; height: 388px; transform: rotate(-4deg); opacity: .85')
-        + win('sunset', 'right: 60px; top: 70px; width: 620px; height: 388px; transform: rotate(4deg); opacity: .85')
-        + win('aurora', 'left: 50%; transform: translateX(-50%); top: 20px; width: 820px; height: 513px'),
-    },
-    '3-watch': {
-      title: 'Watch without the rabbit hole.', sub: 'Classic, theater or split. Nothing autoplays next.',
-      stage: win('watch', full),
-    },
-    '4-settings': {
-      title: 'Every detail, one page.', sub: 'A live preview shows each change as you make it.',
-      stage: win('settings', full),
-    },
-    '5-popup': {
-      title: 'One click away.', sub: 'Switch looks from the toolbar. Your history, grouped by day.',
-      stage: win('history', 'left: 80px; top: 30px; width: 820px; height: 513px')
-        + win('popup', 'right: 110px; top: 0; width: 348px; height: auto'),
-    },
-    '6-promise': {
-      title: 'No trackers. No ads.<br>Free forever.', sub: 'Your settings stay in your browser. We have no server to send them to.',
-      stage: win('paper', 'left: 50%; transform: translateX(-50%); top: 150px; width: 1040px; height: 650px; opacity: .35')
-        + `<div style="position: absolute; left: 0; right: 0; top: 150px; height: 300px; background: linear-gradient(#000 0%, transparent 100%)"></div>
-        <div class="cards">${[
-          ['<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', 'No trackers', 'Zero analytics. No data collected, ever.'],
-          ['<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 5l18 14"/>', 'No ads', 'Nothing to sell you, nothing in the way.'],
-          ['<path d="M12 21s-7-4.4-9.3-9A5 5 0 0 1 12 6a5 5 0 0 1 9.3 6c-2.3 4.6-9.3 9-9.3 9z"/>', 'Free forever', 'Open source, GPL-3.0. No paywall.'],
-        ].map(([icon, t, d]) => `<div class="card"><svg viewBox="0 0 24 24">${icon}</svg><b>${t}</b><span>${d}</span></div>`).join('')}</div>
-        <style>
-          h1 { font-size: 58px }
-          .cards { position: absolute; left: 50%; transform: translateX(-50%); top: 40px; display: flex; gap: 20px }
-          .card { width: 330px; padding: 30px; border-radius: 18px; background: rgb(20 20 20 / .85); backdrop-filter: blur(12px);
-            border: 1px solid rgb(255 255 255 / .12); box-shadow: 0 30px 80px -20px #000; display: flex; flex-direction: column; gap: 8px }
-          .card svg { width: 28px; height: 28px; fill: none; stroke: #ededed; stroke-width: 1.6; stroke-linecap: round; margin-bottom: 14px }
-          .card b { font-size: 24px; font-weight: 500; letter-spacing: -0.02em }
-          .card span { font-size: 16px; color: #8f8f8f; line-height: 1.45 }
-        </style>`,
-    },
-  }
-
-  const render = async (html, name, width, height) => {
-    // A page each: resizing one that has drawn already repeats its picture in the capture.
-    const page = await h.context.newPage()
-    await page.setViewportSize({ width, height })
-    await page.setContent(html)
-    await page.evaluate(() => document.fonts.ready)
-    await page.screenshot({ path: join(out, `${name}.png`), scale: 'css' })
-    await page.close()
-    console.log('saved', name)
-  }
-  for (const [name, s] of Object.entries(slides)) await render(slide(s), name, 1280, 800)
-
-  // Closing card: logo, links, credits. Store images aren't clickable, so links are plain text.
-  await render(`<style>${CSS}
-    body { justify-content: center }
-    body::before { display: none }
-    h1 { font-size: 64px }
-    p { font-size: 20px; margin-top: 8px }
-    .meta { position: absolute; bottom: 56px; display: flex; gap: 28px; font-size: 14px; color: #5f5f5f }
-  </style>
-  <h1>Dumbify</h1>
-  <p>YouTube, reimagined.</p>
-  <div class="meta"><span>edenrebello.me/dumbify</span><span>github.com/ednrb/dumbify</span><span>Eden Rebello &amp; Gabriel Tan</span></div>`,
-  '7-credits', 1280, 800)
-
-  // Promo tiles: no subtitle, smaller type.
-  await render(slide({ title: 'YouTube, without<br>the noise.', stage: win('paper', 'left: 50%; transform: translateX(-50%); top: 0; width: 360px; height: 225px') })
-    .replace('</style>', 'h1 { font-size: 26px } .copy { padding-top: 28px } .stage { margin-top: 22px } .win { border-radius: 8px }</style>'),
-  'promo-small-440x280', 440, 280)
-  await render(`<style>${CSS} body { flex-direction: row; justify-content: space-between } .copy { text-align: left; padding: 0 0 0 90px; align-self: center }
-    .stage { margin: 0; flex: none; width: 720px; height: 100% }</style>
-    <div class="copy"><span class="tag">Dumbify 2.1</span><h1>YouTube,<br>without the noise.</h1><p>Free and open source.</p></div>
-    <div class="stage">${win('aurora', 'left: 0; top: 70px; width: 800px; height: 500px')}</div>`,
-  'promo-marquee-1400x560', 1400, 560)
+  const name = (style, size) => `<div class="name" style="${style}; font-size: ${size}px; gap: ${size * 0.3}px">
+    <img src="data:image/png;base64,${base64('assets/icon-master.png')}" height="${size * 1.1}">Dumbify</div>`
+  // zoom shrinks the title bar along with the window.
+  await render('promo-small-440x280', name('left: 0; right: 0; top: 26px; justify-content: center', 34)
+    + win('light', 'zoom: .45; left: 89px; top: 200px; width: 800px'), 440, 280)
+  await render('promo-marquee-1400x560', name('left: 80px; top: 200px', 68)
+    + '<p style="position: absolute; left: 80px; top: 300px; font-size: 25px; line-height: 1.4">Make YouTube whatever you want.<br>Private. No trackers. No ads. Free.</p>'
+    + win('light', 'left: 540px; top: 60px; width: 800px'), 1400, 560)
 
   console.log('page errors:', h.errors)
 } finally {
