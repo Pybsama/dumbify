@@ -404,6 +404,7 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('.df-channel-banner .df-verified').count(), 1)
     assert.equal(await p.locator('#df-feed .df-channel-card').count(), 1)
     assert.equal(await p.locator('.df-crumbs-label').textContent(), 'joinery')
+    assert.equal(await p.title(), 'joinery · Search · Dumbify')
   })
 
   test('search and playlist pages use the copy YouTube already sent', async () => {
