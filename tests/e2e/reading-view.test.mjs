@@ -463,6 +463,20 @@ describe('reading view', { skip }, () => {
     })
   }
 
+  test('channel: a link to About or Playlists opens that tab', async () => {
+    // Cards lay the list out as a grid, which must not show it under About.
+    await h.patchSettings({ layout: 'cards' })
+    for (const [path, tab, there, hidden] of [
+      ['about', 'About', '.df-channel-about', '#df-feed'],
+      ['playlists', 'Playlists', '.df-empty', '.df-channel-about'],
+    ]) {
+      const p = await channel(`${CHANNEL}/${path}`)
+      await p.locator(there).waitFor({ timeout: 5000 })
+      assert.equal(await p.getByRole('tab', { selected: true }).textContent(), tab)
+      assert.equal(await p.locator(hidden).isVisible(), false)
+    }
+  })
+
   test('history groups by day, counts each day, and bundles Shorts without numbering them', async () => {
     const p = await h.youtube('/feed/history')
     await p.waitForSelector('.df-date-group')

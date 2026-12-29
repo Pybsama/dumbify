@@ -837,6 +837,8 @@ export const homeFeedFeature: Feature = {
       }
 
       finishFirstPage()
+      const startTab = nav.route === 'channel' && location.pathname.match(/\/(about|playlists)\/?$/)
+      if (startTab) setTab(startTab[1])
     }
 
     sc.addEventListener('scroll', onScroll, { passive: true })
