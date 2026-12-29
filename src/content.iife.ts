@@ -2,7 +2,7 @@ import { mountUI, unmountUI, renderSignedOut, paintEarly } from './core/UIEngine
 import { onNavigate, getNavigationState } from './core/PageManager'
 import type { Feature, NavigationState } from './types'
 import { isSignedIn } from './core/DataExtractor'
-import { blockYouTubeApp, restoreYouTubeApp } from './core/page-weight'
+import { blockYouTubeApp, prefetchLinks, restoreYouTubeApp } from './core/page-weight'
 import { shellFeature } from './features/shell'
 import { homeFeedFeature } from './features/home-feed'
 import { watchPageFeature } from './features/watch-page'
@@ -72,6 +72,7 @@ function init() {
     if (!isSignedIn() && restoreYouTubeApp()) return
     mountUI()
     if (!isSignedIn()) { renderSignedOut(); return }
+    prefetchLinks()
     onNavigate(safeSync)
   } catch (err) {
     bailToYouTube(err)

@@ -790,4 +790,14 @@ describe('the YouTube app behind the page', { skip }, () => {
     await p.waitForFunction(() => window.ytApp === 1 && document.documentElement.classList.contains('df-failed'))
     assert.equal(await p.evaluate(() => getComputedStyle(document.body).visibility), 'visible')
   })
+
+  test('links carry prefetch rules the browser accepts', async () => {
+    const p = await open('/')
+    const cdp = await h.context.newCDPSession(p)
+    const rules = new Promise((resolve) => cdp.on('Preload.ruleSetUpdated', (e) => resolve(e.ruleSet)))
+    await cdp.send('Preload.enable')
+    const { errorType, sourceText } = await rules
+    assert.equal(errorType, undefined)
+    assert.equal(JSON.parse(sourceText).prefetch.length, 2)
+  })
 })

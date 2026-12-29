@@ -45,3 +45,17 @@ export function restoreYouTubeApp(): boolean {
   location.reload()
   return true
 }
+
+/** Chrome and Edge fetch a link's page while the pointer rests on it. Firefox ignores this. */
+export function prefetchLinks() {
+  // Lists that change under the reader wait for the press: a copy from an earlier hover
+  // could miss the video just saved or watched.
+  const live = { href_matches: ['/playlist\\?*', '/feed/history', '/feed/playlists'] }
+  const ours = { selector_matches: '#dumbify-root a' }
+  const rules = { prefetch: [
+    { where: { and: [ours, { not: live }] }, eagerness: 'moderate' },
+    { where: { and: [ours, live] }, eagerness: 'conservative' },
+  ] }
+  const nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce
+  document.body.append(h('script', { type: 'speculationrules', nonce, text: JSON.stringify(rules) }))
+}
