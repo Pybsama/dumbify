@@ -101,7 +101,8 @@ html.df-failed #dumbify-root {
   outline-offset: 2px;
 }
 
-#dumbify-root .df-sheet:focus-visible {
+#dumbify-root .df-sheet:focus-visible,
+#dumbify-content:focus-visible {
   outline: none;
 }
 
@@ -1019,6 +1020,19 @@ video.df-wall {
   border-color: transparent;
   background: var(--df-accent-soft);
   color: var(--df-accent-text);
+}
+
+.df-skip {
+  position: absolute;
+  top: 10px;
+  left: 16px;
+  z-index: 40;
+  background: var(--df-surface);
+}
+
+.df-skip:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 
 /* ---- Page head ---- */

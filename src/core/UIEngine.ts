@@ -135,7 +135,12 @@ export function mountUI() {
   content = h('div', { id: 'dumbify-content' })
   const scrim = h('div', { class: 'df-scrim', onclick: () => closeDrawer() })
 
-  sheet.append(topbar, cover, content)
+  const skip = h('button', { class: 'df-btn df-skip', type: 'button', text: 'Skip to content', onclick: () => {
+    content.tabIndex = -1
+    ;(content.querySelector<HTMLElement>('a.df-item-row') ?? content).focus()
+  } })
+
+  sheet.append(skip, topbar, cover, content)
   main.append(sheet)
   // The scrim shares .df-layout's stacking context with the drawer, beneath it.
   layout.append(scrim, sidebar, main)

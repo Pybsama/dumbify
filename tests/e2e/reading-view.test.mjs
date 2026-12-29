@@ -141,6 +141,15 @@ describe('reading view', { skip }, () => {
     assert.equal(await p.locator('.df-sheet').evaluate((el) => getComputedStyle(el).outlineStyle), 'none')
   })
 
+  test('keyboard: the first Tab skips to the first video', async () => {
+    const p = await h.youtube('/')
+    await p.waitForSelector('.df-item-row:not(.df-skeleton)')
+    await p.keyboard.press('Tab')
+    assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Skip to content')
+    await p.keyboard.press('Enter')
+    assert.ok(await p.locator('.df-item-row').first().evaluate((el) => el === document.activeElement))
+  })
+
   test('keyboard: Space still belongs to the player, and to a comment being typed', async () => {
     const p = await h.youtube('/watch?v=vid00000000', { waitFor: '.df-native-player' })
     await p.evaluate(() => {
