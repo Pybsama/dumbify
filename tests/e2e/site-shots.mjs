@@ -10,7 +10,9 @@ import { DEFAULT_SETTINGS } from '../../src/core/settings.ts'
 const out = resolve(process.argv[2] ?? 'docs/site/shots')
 mkdirSync(out, { recursive: true })
 const settle = (page, ms = 800) => page.waitForTimeout(ms)
-const withLook = (look) => ({ ...DEFAULT_SETTINGS, ...lookPatch(look, DEFAULT_SETTINGS) })
+// Light, not Auto: a look then sets the mode it is drawn in.
+const light = { ...DEFAULT_SETTINGS, mode: 'light' }
+const withLook = (look) => ({ ...light, ...lookPatch(look, light) })
 const ink = { ...DEFAULT_SETTINGS, mode: 'dark', darkTheme: 'ink' }
 
 const h = await launch({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })

@@ -16,7 +16,8 @@ import { isModKey } from '../ui/routes.ts'
 const framed = parent !== window
 const hash = new URLSearchParams(location.hash.slice(1))
 
-let settings: DumbifySettings = normalizeSettings(null)
+// Light, not Auto: a look then shows in the mode it is drawn in.
+let settings: DumbifySettings = { ...normalizeSettings(null), mode: 'light' }
 let page: 'feed' | 'watch' = 'feed'
 let video = 0
 

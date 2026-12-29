@@ -11,7 +11,9 @@ import { DEFAULT_SETTINGS } from '../../src/core/settings.ts'
 const out = resolve(process.argv[2] ?? 'store')
 mkdirSync(out, { recursive: true })
 const settle = (page, ms = 1000) => page.waitForTimeout(ms)
-const look = (id) => ({ ...DEFAULT_SETTINGS, ...lookPatch(LOOKS.find((l) => l.id === id), DEFAULT_SETTINGS) })
+// Light, not Auto: a look then sets the mode it is drawn in.
+const light = { ...DEFAULT_SETTINGS, mode: 'light' }
+const look = (id) => ({ ...light, ...lookPatch(LOOKS.find((l) => l.id === id), light) })
 const ink = { ...DEFAULT_SETTINGS, mode: 'dark', darkTheme: 'ink' }
 const font = readFileSync('docs/site/demo/fonts/inter-tight-400-latin.woff2').toString('base64')
 
@@ -132,12 +134,14 @@ try {
     },
   }
 
-  const page = await h.context.newPage()
   const render = async (html, name, width, height) => {
+    // A page each: resizing one that has drawn already repeats its picture in the capture.
+    const page = await h.context.newPage()
     await page.setViewportSize({ width, height })
     await page.setContent(html)
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: join(out, `${name}.png`), scale: 'css' })
+    await page.close()
     console.log('saved', name)
   }
   for (const [name, s] of Object.entries(slides)) await render(slide(s), name, 1280, 800)
